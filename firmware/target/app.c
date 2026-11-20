@@ -1,0 +1,333 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Standalone Disposition application; platform source is imported unchanged.
+ * This application has not been hardware-tested. V17 only, no persistence/BLE. */
+#include <stdint.h>
+#include "build_identity.h"
+#define FELUCCA_LOADER 1             /* polled MIDI-only USB, not synth scheduling */
+#define FELUCCA_CDC 0
+#define FELUCCA_UAC 0
+#define FELUCCA_OTA 1
+#define FELUCCA_OTA_DRYRUN 0
+#define FELUCCA_OTA_RAMONLY 1
+#define FELUCCA_USB_PID 0x0001
+#define FELUCCA_ID "BlackBox_960"
+#define FM1_CPU1 0
+#define FM1_CRASH_CTX_N 1
+#define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#include "fm1_time.h"
+#include "fm1_sys.h"
+#include "fm1_irq.h"
+#include "fm1_timer.h"
+#define FL_RANGE_OK(off, n) FL_IN(off, n, 0xe0000u, 0xe5000u)
+#include "fm1_flash.h"
+#include "flash_policy.h"
+#include "../../vendor/platform/firmware/bsp/chip/libc.c"
+#define FELUCCA_USB_MANUFACTURER "Disposition"
+#define FELUCCA_USB_PRODUCT "Disposition"
+#include "../../vendor/platform/firmware/bsp/chip/usb.c"
+#include "../dsp/realtime.c"
+#include "../pedal/controls.c"
+#include "../ui/screen.c"
+extern void isr_timer5(void), isr_alnk0(void);
+static const char dp_image_identity[] __attribute__((used)) =
+    "Disposition/v17/" DP_MODE_TAG "/" DP_SOURCE_HEX;
+#include "../boards/blackbox/audio.h"
+#include "../boards/blackbox/panel.h"
+#include "fm1_lcd_hw.h"
+static void bb_capture_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
+{ (void)x; (void)y; (void)w; (void)h; (void)c; }
+static void bb_capture_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *p)
+{ (void)x; (void)y; (void)w; (void)h; (void)p; }
+#include "../../vendor/platform/firmware/src/lcd.c"
+
+static dr_engine engine __attribute__((section(".pool")));
+static uint16_t framebuffer[240u * 240u] __attribute__((section(".pool")));
+static int32_t tx[2u * DA_WORDS] __attribute__((aligned(4)));
+static volatile int32_t rx[2u * DA_WORDS] __attribute__((aligned(4)));
+static ds_view views[2], screen_view;
+static volatile uint32_t published, audio_on, audio_fault, audio_blocks, audio_late, audio_max;
+static uint32_t audio_half, audio_pending, input_peak, output_peak;
+static uint32_t previous_tick;
+static dr_audio audio_path;
+typedef struct { dr_params params; uint32_t gain; } da_command;
+static da_command commands[2];
+static volatile uint32_t command_slot;
+static dc_state panel;
+static bb_input_t encoder;
+static volatile int32_t encoder_total;
+static uint32_t encoder_taken, flash_supported;
+static struct { uint32_t magic, build, boots, fatal; } retained __attribute__((section(".noinit")));
+
+static uint32_t dp_now_ms(void)
+{
+    static uint32_t last, remainder, ms;
+    uint32_t now = fm1_ticks();
+    remainder += now - last; last = now;
+    ms += remainder / 24000u; remainder %= 24000u;
+    return ms;
+}
+
+static void dp_usb_poll(void)
+{
+    static uint32_t last, fed;
+    uint32_t now = fm1_ticks();
+    if (now - fed >= 5000u * FM1_TICKS_PER_US) { fed = now; fm1_wdt_feed(); }
+    if (now - last >= 500u * FM1_TICKS_PER_US) { last = now; usb_poll(); }
+}
+
+static void dp_stop_audio(uint32_t fault)
+{
+    da_stop();
+    fm1_irq_mask(FM1_IRQ_ALNK0);
+    audio_on = 0;
+    if (fault) audio_fault = fault;
+}
+
+static void fm1_fault(const fm1_crash_t *crash)
+{
+    (void)crash;
+    da_stop();
+    retained.fatal = 1;
+    fm1_reboot(); /* Next boot stays audio-muted, serving USB. No recovery writes. */
+}
+
+void fm1_timer5_irq(void)
+{
+    fm1_timer5_ack();
+    int32_t step = bb_encoder(&encoder, (uint8_t)(FM1_PR(FM1_PC, FM1_IN) & 3u));
+    /* Unsigned cumulative count wraps without overflowing signed C arithmetic. */
+    encoder_total = (int32_t)((uint32_t)encoder_total + (uint32_t)step);
+    static uint32_t sub;
+    if (++sub == 10u) { sub = 0; fm1_ms++; }
+}
+
+static void dp_publish(void)
+{
+    uint32_t next = published + 1u;
+    ds_view *v = &views[next & 1u];
+    ds_snapshot(v, &engine);
+    v->blocks = audio_blocks; v->max_us = audio_max; v->late = audio_late;
+    v->fault = audio_fault; v->input_peak = input_peak; v->output_peak = output_peak;
+    v->lcd_timeouts = fm1_lcd_timeouts;
+    input_peak = output_peak = 0;
+    RING_PUBLISH();
+    published = next;
+}
+
+void fm1_alnk0_irq(void)
+{
+    uint32_t now = fm1_ticks();
+    uint32_t pending = DA8(8) & 0x30u;
+    if (!pending || !audio_on) return;
+    DA8(8) = (uint8_t)(pending >> 4); /* Ack before work; retain the other channel. */
+    if (audio_pending & pending) { audio_late++; dp_stop_audio(2); return; }
+    audio_pending |= pending;
+    if (audio_pending != 0x30u) return;
+    audio_pending = 0;
+    if (previous_tick && now - previous_tick > DA_FRAMES * 544u * 3u / 2u) {
+        audio_late++; dp_stop_audio(3); return;
+    }
+    previous_tick = now;
+    uint32_t base = audio_half * DA_WORDS;
+    /* ADC top byte is zero. A surviving sentinel means this half was not
+     * completed: stop instead of guessing/resynchronizing the DMA phase. */
+    if ((uint32_t)rx[base + DA_WORDS - 1u] == DA_SENTINEL) {
+        dp_stop_audio(4); return;
+    }
+    da_command control = commands[command_slot];
+    dr_configure(&engine, control.params);
+    for (uint32_t frame = 0; frame < DA_FRAMES; frame++) {
+        int32_t raw = dr_rj24((uint32_t)rx[base + frame * 2u]);
+        uint32_t magnitude = (uint32_t)(raw < 0 ? -raw : raw);
+        if (magnitude > input_peak) input_peak = magnitude;
+        int32_t output = dr_audio_sample(&audio_path, &engine, raw, control.gain, DP_GRANULAR);
+        tx[base + frame * 2u] = tx[base + frame * 2u + 1u] = output;
+        magnitude = (uint32_t)(output < 0 ? -output : output);
+        if (magnitude > output_peak) output_peak = magnitude;
+    }
+    rx[base + DA_WORDS - 1u] = (int32_t)DA_SENTINEL;
+    audio_half ^= 1u;
+    audio_blocks++;
+    if (!(audio_blocks & 15u)) dp_publish();
+    uint32_t elapsed = fm1_ticks() - now;
+    uint32_t us = elapsed / FM1_TICKS_PER_US;
+    if (us > audio_max) audio_max = us;
+    if (elapsed >= DA_FRAMES * 544u || (DA8(8) & 0x30u)) {
+        audio_late++; dp_stop_audio(5);
+    }
+}
+
+static uint32_t ota_now_ms(void) { return dp_now_ms(); }
+static void ota_idle(void) { dp_usb_poll(); }
+static int ota_erase(uint32_t off)
+{
+    uint32_t took;
+    if (!flash_supported || !FL_IN(off, 4096u, 0xe0000u, 0xe5000u)) return -8;
+    return fl_erase4k(off, &took);
+}
+static int ota_prog(uint32_t off, const void *p, uint32_t n)
+{
+    if (!flash_supported || !FL_IN(off, n, 0xe0000u, 0xe5000u)) return -8;
+    return fl_write(off, p, n);
+}
+static int ota_fread(uint32_t off, void *p, uint32_t n)
+{
+    if (!flash_supported || !FL_IN(off, n, 0xe0000u, 0xe5000u)) return -8;
+    fm1_irq_off();
+    int result = FL_FAR(fl_read_ram)(off, p, n);
+    fm1_irq_on();
+    return result;
+}
+static void ota_show(uint32_t step, int32_t code) { (void)step; (void)code; }
+static void ota_commit(const uint8_t *parm)
+{
+    usb_detach(); fm1_delay_ms(30); fm1_enter_update(parm);
+}
+#include "../../vendor/platform/firmware/bsp/chip/ota.c"
+
+/* Read-only diagnostics in M-UPGRADE framing: no parameter or storage writes.
+ * 0x60: eight little-endian u32 fields; 0x62: 32 raw source-SHA256 bytes;
+ * 0x64: peaks, capture state and memory statistics. */
+static void dp_diagnostics(uint32_t decoded)
+{
+    if (decoded != 7u) return;
+    uint8_t body[32];
+    if (ota_dec[2] == 0x60u) {
+        uint32_t words[8] = {1u | ((uint32_t)DP_GRANULAR << 16), audio_fault,
+            audio_blocks, audio_late, audio_max, fm1_lcd_timeouts, retained.boots, flash_supported};
+        for (uint32_t i = 0; i < 8; i++) ota_wr32(body + i * 4u, words[i]);
+        ota_send_msg(0x60, body, 32);
+    } else if (ota_dec[2] == 0x62u) {
+        static const uint8_t source[32] = DP_SOURCE_BYTES;
+        ota_send_msg(0x62, source, 32);
+    } else if (ota_dec[2] == 0x64u) {
+        const ds_view *v = &views[published & 1u];
+        uint32_t words[8] = {v->input_peak, v->output_peak, v->valid, v->rejected,
+            v->write, panel.selected, commands[command_slot].gain,
+            v->params.frozen | (v->params.bypass << 1)};
+        for (uint32_t i = 0; i < 8; i++) ota_wr32(body + i * 4u, words[i]);
+        ota_send_msg(0x64, body, 32);
+    }
+}
+
+static void dp_read_snapshot(void)
+{
+    uint32_t before;
+    do {
+        before = published;
+        RING_PUBLISH();
+        screen_view = views[before & 1u];
+        RING_PUBLISH();
+    } while (before != published);
+    screen_view.fault = audio_fault;
+    screen_view.late = audio_late;
+    screen_view.lcd_timeouts = fm1_lcd_timeouts;
+    screen_view.params = panel.params;
+}
+
+static void dp_main(void)
+{
+    fm1_wdt_arm(0x0d);
+    db_panel_init();
+    dr_init(&engine);
+    dc_init(&panel, engine.params);
+    commands[0] = commands[1] = (da_command){.params = engine.params};
+    usb_start(); /* MIDI/update interface before display and codec. */
+    lcd_init();
+    lcd_sync();
+    flash_supported = bb_flash_supported(FL_FAR(fl_jedec_ram)());
+    int32_t master = fm1_adc_read(FM1_ADC_MASTER);
+    if (master >= 0) commands[0].gain = commands[1].gain = (uint32_t)(master * master) / 64u;
+    encoder.enc_prev = (uint8_t)(FM1_PR(FM1_PC, FM1_IN) & 3u);
+    fm1_timer5_start(isr_timer5, 4);
+    rx[DA_WORDS - 1u] = rx[2u * DA_WORDS - 1u] = (int32_t)DA_SENTINEL;
+    if (!retained.fatal) {
+        audio_on = 1;
+        da_start(tx, (int32_t *)(uintptr_t)rx, isr_alnk0);
+    } else {
+        audio_fault = 1;
+        fm1_irq_enable_all();
+    }
+    uint32_t last_keys = 0, last_adc = 0, last_frame = 0, row = 240, dma_started = 0;
+    int display_failed = 0;
+    uint16_t ladder = 0;
+    uint32_t gain = commands[0].gain;
+    for (;;) {
+        uint32_t ms = dp_now_ms();
+        dp_usb_poll(); usb_retry(ms);
+        mi_r = mi_w; /* Notes are not pedal parameter commands. */
+        dp_diagnostics(ota_service());
+        if (usb.uboot_req) {
+            dp_stop_audio(0); lcd_sync(); usb_detach(); fm1_delay_ms(30); fm1_enter_uboot();
+        }
+        if (usb.ota_req) {
+            usb.ota_req = 0;
+            dp_stop_audio(6); fm1_irq_mask(FM1_IRQ_TIMER5); lcd_sync();
+            if (flash_supported) ota_session();
+            /* On a refused/failed update stay USB-responsive and audio-muted.
+             * No automatic retry, restart, stock restore or factory write. */
+        }
+        if (ms - last_adc >= 20u) {
+            last_adc = ms;
+            int32_t value = fm1_adc_read(BB_ADC_KEYS);
+            if (value >= 0) ladder = bb_ladder(value);
+            value = fm1_adc_read(FM1_ADC_MASTER);
+            gain = value < 0 ? 0u : (uint32_t)(value * value) / 64u;
+        }
+        if (ms != last_keys) {
+            last_keys = ms;
+            uint32_t total = (uint32_t)encoder_total;
+            int32_t steps = (int32_t)(total - encoder_taken);
+            encoder_taken = total;
+            dc_tick(&panel, db_keys(ladder), steps);
+            uint32_t next = command_slot ^ 1u;
+            commands[next] = (da_command){.params = panel.params, .gain = gain};
+            RING_PUBLISH(); command_slot = next;
+        }
+        /* Full frame ~77 ms at 12 MHz, in four-row DMA strips. Never modify the
+         * framebuffer while its transfer is active; USB/audio run between strips. */
+        if (display_failed) continue;
+        if (lcd_busy && !(BB_SPI(0) & 0x8000u)) {
+            if (ms - dma_started > 20u) {
+                fm1_lcd_timeouts++;
+                dp_stop_audio(7);
+                display_failed = 1; /* no blind SPI reset/retry */
+            }
+            continue;
+        }
+        lcd_sync();
+        if (row < 240u) {
+            lcd_blit(0, row, 240, 4, framebuffer + row * 240u);
+            dma_started = ms;
+            row += 4;
+        } else if (ms - last_frame >= 120u) {
+            last_frame = ms;
+            dp_read_snapshot();
+            ds_draw(framebuffer, &screen_view, panel.selected, !DP_GRANULAR);
+            row = 0;
+        }
+    }
+}
+
+extern uint32_t _bss_start[], _bss_end[], _pool_start[], _pool_end[];
+extern uint32_t _data_start[], _data_end[], _data_load[], _rt_start[], _rt_end[], _rt_load[];
+
+void fm1_cstart(void)
+{
+    fm1_cpu1_stop();
+    fm1_time_init();
+    for (uint32_t *p = _bss_start; p < _bss_end; p++) *p = 0;
+    for (uint32_t *p = _pool_start; p < _pool_end; p++) *p = 0;
+    uint32_t *source = _data_load;
+    for (uint32_t *p = _data_start; p < _data_end; p++) *p = *source++;
+    source = _rt_load;
+    for (uint32_t *p = _rt_start; p < _rt_end; p++) *p = *source++;
+    fm1_irq_init();
+    fm1_mailbox_clear();
+    if (retained.magic != 0x44535031u || retained.build != DP_BUILD_WORD) {
+        retained.magic = 0x44535031u; retained.build = DP_BUILD_WORD;
+        retained.boots = retained.fatal = 0;
+    }
+    retained.boots++;
+    dp_main();
+}

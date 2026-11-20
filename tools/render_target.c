@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host listening/screen fixture using the exact fixed-point target DSP and UI. */
+#include "../firmware/ui/screen.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdint.h>
+
+static dr_engine engine;
+static uint16_t pixels[240u * 240u];
+static void little(FILE *file, uint32_t value, uint32_t bytes)
+{
+    for (uint32_t i = 0; i < bytes; i++) fputc((int)((value >> (i * 8u)) & 255u), file);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3) { fprintf(stderr, "usage: %s audio.wav screen.ppm\n", argv[0]); return 2; }
+    FILE *wav = fopen(argv[1], "wb");
+    if (!wav) { perror(argv[1]); return 1; }
+    FILE *ppm = fopen(argv[2], "wb");
+    if (!ppm) { perror(argv[2]); fclose(wav); return 1; }
+    const uint32_t frames = 4u * DR_RATE * 2u;
+    fwrite("RIFF", 1, 4, wav); little(wav, 36u + frames * 2u, 4);
+    fwrite("WAVEfmt ", 1, 8, wav); little(wav, 16, 4);
+    little(wav, 1, 2); little(wav, 1, 2); little(wav, DR_RATE * 2u, 4);
+    little(wav, DR_RATE * 4u, 4); little(wav, 2, 2); little(wav, 16, 2);
+    fwrite("data", 1, 4, wav); little(wav, frames * 2u, 4);
+    dr_init(&engine);
+    dr_audio path = {0};
+    for (uint32_t i = 0; i < frames; i++) {
+        if (i == 2u * DR_RATE * 2u) {
+            dr_params p = engine.params; p.frozen = 1; p.clock_milli = 500;
+            dr_configure(&engine, p);
+        }
+        double time = (double)i / (DR_RATE * 2u);
+        double age = fmod(time, 0.25);
+        double note = (i / (DR_RATE / 2u)) % 2u ? 164.8138 : 110;
+        int32_t input = i < 4u * DR_RATE ?
+            (int32_t)(2000000 * sin(age * note * 6.28318530718) * exp(-age * 10)) : 0;
+        int32_t out = dr_audio_sample(&path, &engine, input, 16384, 1);
+        little(wav, (uint16_t)(int16_t)(out / 256), 2);
+    }
+    ds_view view = {0};
+    ds_snapshot(&view, &engine);
+    ds_draw(pixels, &view, DR_CLOCK, 0);
+    fputs("P6\n240 240\n255\n", ppm);
+    for (uint32_t i = 0; i < 240u * 240u; i++) {
+        uint16_t color = (uint16_t)((pixels[i] << 8) | (pixels[i] >> 8));
+        fputc((color >> 11) * 255 / 31, ppm);
+        fputc(((color >> 5) & 63) * 255 / 63, ppm);
+        fputc((color & 31) * 255 / 31, ppm);
+    }
+    int failed = ferror(wav) || ferror(ppm);
+    if (fclose(wav)) failed = 1;
+    if (fclose(ppm)) failed = 1;
+    printf("Target DSP/UI host render; %u rejected births; no hardware measurement.\n", engine.rejected);
+    return failed ? 1 : 0;
+}

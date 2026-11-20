@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include "controls.h"
+
+static int32_t dc_clamp(int32_t value, int32_t low, int32_t high)
+{
+    return value < low ? low : value > high ? high : value;
+}
+
+void dc_init(dc_state *state, dr_params params)
+{
+    *state = (dc_state){.params = params};
+}
+
+static void dc_adjust(dc_state *s, int32_t step)
+{
+    dr_params *p = &s->params;
+    step = dc_clamp(step, -64, 64);
+    switch (s->selected) {
+    case DR_SIZE: p->size_ms = dc_clamp(p->size_ms + step * 5, 15, 350); break;
+    case DR_DENSITY: p->density = dc_clamp(p->density + step, 1, 60); break;
+    case DR_SPRAY: p->spray_ms = dc_clamp(p->spray_ms + step * 10, 0, 500); break;
+    case DR_RATE_PARAM: p->rate_q16 = dc_clamp(p->rate_q16 + step * 4096, -131072, 131072); break;
+    case DR_SCAN: p->scan_milli = dc_clamp(p->scan_milli + step * 25, -1000, 1000); break;
+    case DR_MIX: p->mix = dc_clamp(p->mix + step * 1024, 0, 32767); break;
+    case DR_DELAY: p->delay = dc_clamp(p->delay + step * 1024, 0, 24576); break;
+    case DR_REVERB: p->reverb = dc_clamp(p->reverb + step * 1024, 0, 24576); break;
+    case DR_CLOCK:
+        if (step > 0) p->clock_milli = p->clock_milli == 500 ? 1000 : 2000;
+        if (step < 0) p->clock_milli = p->clock_milli == 2000 ? 1000 : 500;
+        break;
+    default: break;
+    }
+}
+
+int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
+{
+    uint16_t old = s->stable;
+    for (uint32_t k = 0; k < DC_KEYS; k++) {
+        uint16_t bit = (uint16_t)(1u << k);
+        if ((raw & bit) != (s->candidate & bit)) {
+            s->candidate ^= bit;
+            s->debounce[k] = 0;
+        } else if (s->debounce[k] < 10u && ++s->debounce[k] == 10u) {
+            s->stable = (uint16_t)((s->stable & ~bit) | (raw & bit));
+        }
+    }
+    uint16_t pressed = (uint16_t)(s->stable & ~old);
+    static const uint8_t select[6] = {DR_SIZE, DR_DENSITY, DR_SPRAY, DR_DELAY, DR_REVERB, DR_MIX};
+    for (uint32_t k = DC_FX; k <= DC_CAB; k++)
+        if (pressed & (1u << k)) s->selected = select[k - DC_FX];
+    if (pressed & (1u << DC_PUSH)) s->selected = (uint8_t)((s->selected + 1u) % DR_PARAMETERS);
+    if (pressed & ((1u << DC_LEFT) | (1u << DC_HOME))) s->params.bypass ^= 1u;
+    if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
+    if (encoder) dc_adjust(s, encoder);
+    return pressed != 0 || encoder != 0;
+}
+
+const char *dc_name(uint32_t parameter)
+{
+    static const char *const names[] = {"SIZE", "DENSITY", "SPRAY", "RATE", "SCAN",
+                                        "MIX", "DELAY", "REVERB", "CLOCK"};
+    return parameter < DR_PARAMETERS ? names[parameter] : "?";
+}
+
+const char *dc_help(uint32_t parameter)
+{
+    static const char *const help[] = {
+        "LENGTH OF EACH FRAGMENT", "NEW FRAGMENTS PER SECOND",
+        "SCATTER SOURCE POSITIONS", "GRAIN SPEED AND PITCH",
+        "MOVE THROUGH THE MEMORY", "LIVE INPUT VS GRAINS",
+        "AMOUNT OF SPACED ECHOES", "AMOUNT OF AMBIENT TAIL",
+        "SHIFT GRAINS AND SPACE",
+    };
+    return parameter < DR_PARAMETERS ? help[parameter] : "";
+}
+
+static void dc_number(char out[24], int32_t value, const char *unit)
+{
+    char digits[12];
+    uint32_t n = 0, at = 0, u = (uint32_t)(value < 0 ? -value : value);
+    do { digits[n++] = (char)('0' + u % 10u); u /= 10u; } while (u);
+    if (value < 0) out[at++] = '-';
+    while (n) out[at++] = digits[--n];
+    for (uint32_t k = 0; unit[k] && at < 23u; k++) out[at++] = unit[k];
+    out[at] = 0;
+}
+
+void dc_value(char out[24], const dr_params *p, uint32_t parameter)
+{
+    switch (parameter) {
+    case DR_SIZE: dc_number(out, p->size_ms, " MS"); break;
+    case DR_DENSITY: dc_number(out, p->density, " /S"); break;
+    case DR_SPRAY: dc_number(out, p->spray_ms, " MS"); break;
+    case DR_RATE_PARAM: dc_number(out, p->rate_q16 * 100 / 65536, "%"); break;
+    case DR_SCAN: dc_number(out, p->scan_milli / 10, "%"); break;
+    case DR_MIX: dc_number(out, p->mix * 100 / 32767, "%"); break;
+    case DR_DELAY: dc_number(out, p->delay * 100 / 32767, "%"); break;
+    case DR_REVERB: dc_number(out, p->reverb * 100 / 32767, "%"); break;
+    case DR_CLOCK: dc_number(out, p->clock_milli / 10, "%"); break;
+    default: out[0] = 0; break;
+    }
+}

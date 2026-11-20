@@ -1,0 +1,15 @@
+# Development rules
+
+- Keep original code GPL-3.0-only; retain upstream notices for imported code.
+- Never import proprietary third-party firmware, artwork or unlicensed UI assets.
+- Pin platform source and review its licences before importing it.
+- Keep vendor/platform immutable; import from pinned Git objects only, verify all
+  imported hashes on build, and put new hardware/application code outside it.
+- Preserve the separate synth repository and its user changes.
+- DSP has caller-owned bounded storage; no allocation, locks, display or I/O calls.
+- Test portable DSP on host before adapting target audio paths.
+- Identify float reference DSP separately from target-optimized processing.
+- Always label synthetic/offline audio and approximated visualization.
+- New Python behavior uses pytest tests; dependencies use uv.
+- Keep backup/device data and generated audio/telemetry in ignored artifacts/.
+- No hardware operation by default. Follow docs/HARDWARE.md for any pilot.

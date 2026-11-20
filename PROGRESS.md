@@ -1,0 +1,180 @@
+# Progress
+
+## 2026-11-20: supervised passthrough pilot — INSTALLED
+
+Scope: one supervised passthrough install on the surveyed V17 unit, authorized
+by the user ("ok go" + explicit safety confirmation). No granular image, no
+automatic loop, no recovery or restore was run.
+
+- Phone BLE had to be stopped first: the panel-claim HELLO returned rc=5 while
+  a Bluetooth session owned the panel; USB flash path was never at fault.
+  User disconnected; stateless BLE_STATE then showed connected=0, rx frozen.
+- Pre-write gate passed: installed synth `1f6bf0ca48…74a303f`, layout
+  `0x4000..0xA3000`, boots=10/late=13/lcd_timeouts=0 stable, flash `0xEB6014`,
+  both original dumps rehashed to `24aaca6c…93e350`, package
+  `63ae73e962ac…649203a` validated for passthrough.
+- Transfer: 19 checksum requests, then 2,579 app-write requests through
+  `ota-BlackBox_960`; every request answered inside the validated package, both
+  completion phases matched exactly. No retry was needed or allowed.
+- **Hardware-tested**: new application boots; USB identity `BlackBox_960` on the
+  predicted exact port `Disposition:Disposition MIDI 1`; compiled source
+  `9c34f08849…debd0f0` read back and matched; mode `passthrough`.
+- **Hardware-tested runtime** (read-only diagnostics, 10 s continuous):
+  boots stable at 1, fault=0, late=0, lcd_timeouts=0, max audio block 39 µs,
+  DMA blocks advancing ~346/s (matches 128-frame halves), flash ID supported.
+- **Hardware-tested signal-path indicators**: input_peak 1336 counts with no
+  instrument, output_peak 0 at master_gain 0. The pot is read and honored; the
+  codec RX path is delivering data. These are counters, not an audio recording.
+- USB exposure matches intent: the ALSA card appears but has **no PCM devices**
+  (no UAC in this build); only the MIDI port exists.
+- Evidence: `artifacts/runs/disposition-passthrough-pilot-20261120/`
+  (`events.jsonl`, `result.json`, `usb-identity.json`, package + manifest).
+- **Not yet established**: physical LCD content, audible guitar passthrough,
+  analog levels/noise/latency, sustained CPU margin under load, recovery,
+  restoring the synth, and anything about the granular build.
+- Automatic flashing remains disarmed. Next step is physical confirmation and a
+  measured analog loop before any granular pilot.
+
+## 2026-11-20: fade & cloud iteration — INSTALLED
+
+- Current granular `2c6cb0c9…cbcf382f`, package `0b270836…a9b9800`, boots 4,
+  `max_us 542`, fault/late 0. Fade length 30→80 ms on freeze toggle,
+  defaults 100 ms/25/100 ms/150 scan → 160 ms/35/50 ms/80 scan, mix 61%,
+  delay/reverb up. Pilot bug left device in loader; manual loader completion
+  succeeded and rebooted cleanly. Polling remains passthrough-first free.
+## 2026-11-20: granular pilot — INSTALLED
+
+Scope: second supervised install, verified passthrough `9c34f088…` -> granular `2d10a2b4…`
+on the surveyed V17 unit. One granular firmware now runs; this is the pedal.
+
+- Verified before-state: passthrough, fault=0/late=0/lcd=0, source `9c34f088…debd0f0`.
+- Transfer: 2,579 app-write requests via `ota-BlackBox_960`, preserved head.
+- **Hardware-tested granular runtime** (10 s post-install): mode granular, fault=0,
+  late=0, lcd_timeouts=0, `max_us=433` (well under 2902 µs), boots stable at 2,
+  DMA blocks ~345/s, capture full (32,768 samples ≈ 1.49 s). Input peak 111k with
+  idle/ambient signal, MASTER=0 as expected.
+- Identity `BlackBox_960` on `Disposition:Disposition MIDI 1`, source
+  `2d10a2b48…2a225a3a` read back. Package `09282ff5…3827d6` staged via `0xE0000`.
+- Evidence: `artifacts/runs/disposition-granular-pilot-20261120/`
+  (events, result, package, manifest). Analog character, latency and screen
+  content remain **not hardware-tested**; next is the violin test.
+- Automatic flashing remains disarmed; the next iteration loop will reuse this
+  verified USB path once the granular audio is audibly qualified.
+
+## 2026-11-20: supervised pilot preparation
+
+- User said "ok go" after the supervised passthrough-pilot proposal.
+  Started with read-only evidence; no upgrade/ROM/write command sent.
+- Connected legacy app `BlackBox_950`, exact `Felucca:Felucca MIDI 1` USB port.
+  Stateless health: boots=10, cumulative late=13 unchanged, LCD timeouts=0,
+  advancing audio, supported flash and live JEDEC `0xEB6014`.
+  Initial evidence: `artifacts/runs/disposition-readonly-20261120/survey.json`.
+  Phone's remote-panel lease was not claimed.
+- Both original 1 MiB dumps rehashed to the known identical SHA-256; preserved
+  V17 boot-base evidence checked. Private backups remain in the sibling repo.
+- Added immutable imports of the same pinned host MIDI transport/remote codec
+  (66 source/licence files total). `pilot.py` binds exact port pairs, compares
+  installed source/layout/health, transfers once through the expected loader,
+  then validates Disposition source/mode and ten seconds of runtime progress.
+- No substring matching, resumed-loader install, stock restore, factory writes,
+  automatic retry, granular install or automatic-session arming exposed.
+  Explicit real-world safety confirmations and exact package hash are required.
+- Scripted MIDI-peer tests cover transfer/health, stateless preflight, source
+  mismatch, wrong phase, ambiguous port, disconnects and post-install failure.
+  These are host simulation, not physical installation evidence.
+- User confirmed all supervised conditions. Read-only preflight passed and was
+  journaled (`artifacts/runs/disposition-passthrough-preflight-20261120/`).
+- **STOP before any write:** the panel-claim HELLO needed to read the installed
+  source/layout returned rc=5, which the synth firmware uses for "a session is
+  owned by the other transport". Laptop Bluetooth shows Blackbox not connected,
+  so the phone is still attached/heartbeating over BLE despite the confirmation.
+  Evidence: same run directory, `hello-rejected.json`. No upgrade/ROM command,
+  flash write, retry or bypass followed; automatic flashing remains disarmed.
+- The install gate (hello -> source/layout/health -> upgrade) therefore refused
+  before transferring anything. This is the intended fail-closed behavior.
+- Next: physically stop the phone's BLE control (close the companion app and
+  disable the phone's Bluetooth, or power the phone off), re-confirm, then retry
+  the single supervised passthrough pilot into a fresh run directory.
+
+## 2026-11-20: V17 target firmware implementation
+
+- User requested continued work toward flashable firmware, not installation.
+  No device was opened, no firmware flashed, no dependencies installed/upgraded.
+- Imported 64 immutable source/licence files from synth commit
+  `312f1035504a96ba6a36ab042f917e7c558de763` and BSP
+  `5942e68b89ab9ccd23f2c541d712ca38fe635f11`; all imports checksummed.
+  The source repositories and their working-tree changes were left untouched.
+- New full-duplex V17 board adapter derives from the pinned Juice-Box audio
+  mapping. Software half pairing/sentinels, cadence/deadline failure mute,
+  physical MASTER ceiling, ADC/encoder/button handling implemented.
+- New portable fixed-point backend: ~1.49 s RAM capture, eight bounded grains,
+  freeze/reverse/scan/spray, fractional reads, parabolic envelopes, simple
+  feedback delay/damped-comb reverb and 50/100/200% shared software Clock.
+  Host conversion/gain path is the same one compiled into the application.
+- Original native 240x240 renderer with actual grain positions, source/spray,
+  peak overview, parameter help and clipping/grain-limit/fault warnings.
+  Coherent audio snapshots and four-row LCD DMA strips separate audio/UI work.
+- Standalone entry/linker layout, USB identity/read-only diagnostics, restricted
+  OTA staging and attributed RAM-loader wrapper. No synth engines/sequencer,
+  BLE, user storage, automatic recovery or target updater CLI imported.
+- Both passthrough and granular `.fwsc` formats compiled successfully during
+  development. Actual imported loader core passed simulated NOR corruption,
+  wrong-layout/capacity rejection, transfer error, installation, preserved
+  boot head/data and no-erase repeat installation on generated packages.
+- Added current-source/component/package validator and read-only status/source/
+  levels protocol codec. Source-keyed output directories prevent confusion
+  between successive source builds.
+- Final host checks: 30 pytest cases, the float engine checks, fixed-point DSP/
+  codec path checks, controls/pixel-guard checks and four Node UI-model tests
+  pass. All three C suites pass ASan/UBSan.
+- Actual target-DSP WAV and C-renderer PPM/PNG saved under artifacts/. Synthetic
+  input only; zero rejected births in the default four-second target demo.
+- Final source SHA-256:
+  `16b842c77500d374068d7a182e6633f562ec0ed6c0ff774d02d38959e67d350e`.
+- Passthrough artifact:
+  `artifacts/firmware/blackbox-v17/passthrough/16b842c77500d374/disposition-v17-passthrough-960.fwsc`,
+  SHA-256 `6c39ba319f2dfc9ea30a207acf1716f978d52965d8c0bbf114433ced2278bf3b`.
+- Granular artifact:
+  `artifacts/firmware/blackbox-v17/granular/16b842c77500d374/disposition-v17-granular-960.fwsc`,
+  SHA-256 `4f358764e17d780e967b2ced7c662cdd5996b96352f1064a1d0361a19864bd5e`.
+- Both independent current-source validators pass. Granular package rebuilt
+  independently with byte-identical SHA-256. Disposable artifact-copy negative
+  checks reject package corruption, altered loader, stale source and missing
+  checksums; evidence in `artifacts/validation-negative/results.json`.
+- Granular app 19,608 bytes; general SRAM 10,168 used / 63,560 spare; buffer pool
+  246,796 used / 121,844 spare. RAM loader 8,728 bytes, staged form 7,387 bytes.
+  These are compile/link budgets, **not CPU/audio headroom measurements**.
+- CPU timing, codec input, physical display, analog sound, latency, first
+  installation and recovery remain **not hardware-tested**. Supervised updater
+  health-gate adaptation and passthrough pilot are next. No automatic session,
+  commit, remote publication or device write.
+
+## 2026-11-19: independent host prototype
+
+- Created a dedicated local Git repository, separate from the synth.
+- Recorded the latest synth source revision and working-tree evidence without
+  changing that project or copying private data.
+- Original bounded C grain engine: rolling capture, freeze, source scan, spray,
+  forward/reverse fractional playback, Hann windows and fixed voice slots.
+- Offline synthetic plucked-source WAV renderer with timestamped real grain data.
+- 240×240 canvas preview, synchronized to rendered audio, with contextual help.
+- No target firmware, device access, Bluetooth import, delay/reverb or shared
+  Clock yet. Browser selectors explain the render, not live parameter changes.
+- Host-tested: five C engine checks, 11 pytest renderer cases and four Node
+  UI-model tests pass. C engine also passes ASan/UBSan. Caller-owned engine
+  storage is 88,648 bytes on this host; this is not total target RAM usage.
+- Default eight-second render reports zero rejected grain births. Saturation
+  tests deliberately exceed the fixed grain slots and verify bounded behavior.
+- Browser-tested in existing headless Chromium: desktop/mobile layouts, control
+  selection, audio loading, timeline seeking and muted playback-clock progress.
+  Screenshots saved privately in artifacts/. An initial smoke test caught WAV
+  seeking snapping to zero on the
+  Python static server (no Range support); loading the WAV as a blob fixed it.
+- Playback smoke requires a simulated user gesture, just like the visible Play
+  button; the initial no-gesture harness attempt was rejected by Chromium's
+  autoplay policy. No audible/analog sound quality is claimed from this check.
+- Used the existing sibling Python environment for pytest; no dependencies or
+  system packages installed/upgraded. Standalone users need their own pytest
+  environment (PYTHON override) or explicit uv development setup.
+- Preview server bound only to 127.0.0.1:8765 for local review. No public remote,
+  Git commit or release created. Synth working-tree status is unchanged.

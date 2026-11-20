@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-only
+
+Disposition original source code is licensed under the GNU General Public
+License, version 3 only.
+
+You may redistribute and modify it under the terms of that licence.
+It is provided WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+The complete licence text is included in vendor/platform/LICENSE and available from:
+https://www.gnu.org/licenses/gpl-3.0.txt
+
+Imported third-party source retains its notices and licence texts under
+vendor/platform. Generated donor-derived firmware contains vendor material and
+needs a separate distribution review; it is not wholly original GPL code.

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Disposition · grain observatory</title>
+  <link rel="stylesheet" href="preview/style.css">
+  <script type="module" src="preview/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="eyebrow">DISPOSITION / BLACKBOX EXPLORATIONS</span>
+      <h1>Catch a moment.<br><em>Let it drift.</em></h1>
+      <p>A grain observatory for a small ambient pedal. The moving marks
+        come from the audio engine—not a random particle animation.</p>
+    </header>
+    <section class="workbench" aria-label="Pedal screen prototype">
+      <div class="instrument">
+        <div class="hardware-label"><b>disposition</b><span>01 / HOST STUDY</span></div>
+        <canvas id="screen" width="240" height="240" role="img"
+          aria-label="Captured waveform with grain read positions, source region and envelope brightness"></canvas>
+        <div class="under-screen"><span>240 × 240 / GRAIN CONSTELLATION</span><i></i></div>
+        <button id="play" disabled>Loading render…</button>
+        <label class="timeline">EXPLORE THE RECORDING
+          <input id="seek" type="range" min="0" max="8" step="0.01" value="0" disabled>
+        </label>
+        <div class="time"><span id="time">0.00 s</span><span id="scene">—</span></div>
+      </div>
+      <aside>
+        <span class="eyebrow">READ THE SOUND</span>
+        <h2>Every mark means something.</h2>
+        <p class="intro">Choose a control to reveal what it does. Values belong
+          to this offline render; these buttons do not change its audio.</p>
+        <div id="controls" class="controls" aria-label="Parameter explanations"></div>
+        <div class="legend">
+          <span><i class="mint"></i>Grains · real read positions</span>
+          <span><i class="violet"></i>Shaded band · source spray</span>
+          <span><i class="amber"></i>Write marker · incoming memory</span>
+        </div>
+      </aside>
+    </section>
+    <footer>
+      <p id="status" role="status">Loading artifacts/demo.json…</p>
+      <p>Original DSP + UI · synthetic plucked input · mono 22.05 kHz ·
+        no delay/reverb yet · no device connection</p>
+      <p>20 Hz grain snapshots: very short grains can fall between frames.
+        Trails show an approximate recent path; they are not extra voices.</p>
+    </footer>
+  </main>
+  <audio id="audio" preload="auto"></audio>
+</body>
+</html>

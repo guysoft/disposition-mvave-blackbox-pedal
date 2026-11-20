@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#ifndef DISPOSITION_CONTROLS_H
+#define DISPOSITION_CONTROLS_H
+#include "../dsp/realtime.h"
+enum { DC_HOME, DC_FX, DC_AMP, DC_MOD, DC_DLY, DC_REV, DC_CAB,
+       DC_LEFT, DC_RIGHT, DC_PUSH, DC_KEYS };
+typedef struct {
+    dr_params params;
+    uint16_t stable, candidate;
+    uint8_t debounce[DC_KEYS], selected;
+} dc_state;
+void dc_init(dc_state *state, dr_params params);
+int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
+const char *dc_name(uint32_t parameter);
+const char *dc_help(uint32_t parameter);
+void dc_value(char out[24], const dr_params *params, uint32_t parameter);
+#endif

@@ -1,0 +1,82 @@
+# Grain constellation screen
+
+## Information hierarchy
+
+1. Capture state: LISTENING/FROZEN, explicit text rather than color alone.
+2. Source waveform, write marker, source-origin marker and spray region.
+3. Actual grain positions/direction and envelope-driven brightness.
+4. Selected parameter, units and a plain-language explanation.
+5. Footswitch labels and effect state once physical controls are implemented.
+
+The host screen uses a horizontal ribbon so source time remains easy to read.
+An orbital/circular layout remains a later styling option, not a second data
+model. Do not add an unrelated random particle system.
+
+Current colors: mint grains, violet source/spray, amber recording marker.
+Grain stroke length is a bounded duration cue, not a second waveform.
+Very short grains can occur entirely between telemetry snapshots; the preview
+does not manufacture them. Future high-density rendering can use a documented
+aggregate activity field, without reducing actual audio voice count.
+
+## Control help
+
+SIZE: how long each fragment plays.
+DENSITY: how often a new grain starts.
+SPRAY: scatter grain starts around the source position.
+RATE: grain playback speed changes pitch and direction.
+SCAN: move the source position through the captured sound.
+MIX: balance live input and grains.
+
+Keep scan, grain rate and eventual shared Clock distinct. The first renderer
+does not implement the shared wet-engine Clock, delay or reverb.
+
+Selecting a control emphasizes its relevant visual. Current spray selection
+brightens its region; other parameter-specific emphasis can be added later.
+The host buttons are an explanation selector, not a real-time DSP controller.
+
+## Performance and access
+
+Start at 20 Hz snapshots. Cap draw work, avoid audio-thread buffer scans, and
+measure on target before committing to a frame rate. Host canvas work does
+not establish LCD/SPI cost. Keep small-screen text short and high contrast.
+Reduced-motion preference lowers preview updates to roughly 5 Hz.
+Browser buttons are keyboard accessible; dynamic numeric audio time is not
+announced continuously to screen readers.
+
+## Preview tests
+
+Test empty capture, filling buffer, frozen playback, reverse, sparse/dense
+activity, wrapped spray, long labels and missing render files. Keep recorded
+screenshots under artifacts/; avoid committing generated audio or huge fixtures.
+The current host tests cover model behavior; browser screenshots are additional
+visual evidence, not target display validation.
+
+## Native firmware renderer
+
+`firmware/ui/screen.c` implements the same visual vocabulary directly in C:
+real grain read positions, coarse envelope brightness, physical capture-memory
+peaks, source/spray, clipping/voice-limit warnings and control help. It uses a
+small original bitmap font and RGB565 wire-order pixels, with no web runtime.
+`make target-demo` renders the actual target DSP to a WAV and the actual C screen
+to `artifacts/target-screen.ppm`. This is host-rendered pixel evidence, not a
+physical LCD capture. The waveform is an incremental per-256-sample peak
+overview; its currently overwritten bin is approximate.
+
+Target frames are scheduled every 120 ms or slower, sent in four-row DMA strips.
+This lower initial animation rate favors deterministic audio/USB servicing.
+Measure CPU/SPI performance before increasing it or adding decorative effects.
+
+Optional browser smoke test (no third-party browser-driver packages):
+
+```sh
+# In separate terminals, with the demo/server already running:
+chromium-browser --headless --disable-gpu --no-first-run \
+  --remote-debugging-port=9228 --user-data-dir="$PWD/artifacts/browser-profile" \
+  http://127.0.0.1:8765
+node tools/browser-smoke.mjs
+```
+
+Use a disposable browser profile, not a personal browser debug port. This checks
+loading, parameter selection, audio seeking, muted playback-clock advancement
+and desktop/mobile layout. Screenshots go to artifacts/. It does not establish
+audible quality or physical LCD operation. Close that debug browser afterward.

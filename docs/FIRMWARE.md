@@ -1,0 +1,207 @@
+# V17 firmware: build, inspect, then supervise
+
+## Scope
+
+Two experimental **installable-format** packages, not hardware-qualified builds:
+
+- `passthrough`: full-rate left guitar input to both digital outputs, controlled
+  by physical MASTER. First hardware pilot must use this.
+- `granular`: fixed-point capture/grain/space engine plus the same board/USB/UI
+  support. First qualify passthrough; never silently switch modes as a fallback.
+
+No Disposition package has been flashed. No automatic-session arming or recovery
+has been authorized. The sibling synth is left unchanged.
+
+## Inputs
+
+- Source/platform import already included under `vendor/platform`, with per-file
+  hashes in `IMPORT.json`. BSP and engine submodules were not edited.
+- JieLi Linux toolchain `jieli-linux-toolchains-20260730.1` used for local tests.
+  Set `TOOLCHAIN` to the directory containing `pi32v2/` and `common/`.
+- Exact official/archived V17 donor, SHA-256:
+  `fa8e38dadf871c162e51b89d89a36d0117d93adca413a86516ad3f4dbaba9382`.
+  Filename is immaterial; the entire checksum, product and flash map must match.
+- Host C compiler, Python 3; pytest/Node for the normal host regression suite.
+  No dependency or system-package installation happens automatically.
+
+The donor includes vendor material. Locally assembled packages retain its boot
+head/configuration and must not be represented as wholly original GPL binaries.
+Do not publish donor-derived packages without a distribution/licence review.
+Do not use a private full device dump as the public donor.
+
+## Offline build
+
+```sh
+make test PYTHON=/path/to/existing/pytest-python
+make sanitize
+make firmware TOOLCHAIN=/path/to/toolchain STOCK=/path/to/pinned-V17.fwsc
+make firmware TOOLCHAIN=/path/to/toolchain STOCK=/path/to/pinned-V17.fwsc MODE=granular
+```
+
+Output: `artifacts/firmware/blackbox-v17/MODE/SOURCE_PREFIX/`.
+It includes `app.elf`, `app.bin`, disassembly/symbols, RAM `loader.bin`,
+compressed `ota.bin`, `.fwsc`, `manifest.json`, `SHA256SUMS` and loader-test log.
+The package identity is `BlackBox_960`, loader identity `ota-BlackBox_960`.
+USB uses experimental test VID/PIDs `1209:0001` / `1209:0002` with names
+`Disposition` / `Disposition Update`; these are not allocated release IDs.
+
+```sh
+python3 tools/validate_firmware.py /exact/output/disposition-v17-passthrough-960.fwsc
+```
+
+Validation refuses stale source, wrong profile/identity, modified imports,
+component checksum disagreement and unreviewed feature flags. It does **not**
+authorize installation.
+
+Every build:
+
+1. Verifies immutable imports and pinned stock checksum/layout.
+2. Compiles the freestanding app/loader with no float runtime.
+3. Checks entry address/stub, image size, RAM/pool headroom and RAM-code calls.
+4. Packages from the pinned donor, preserving its first `0x4000` bytes.
+5. Runs the actual imported loader core against simulated NOR: corruption,
+   wrong capacity/layout refusal, transfer error, installation, preserved
+   head/data and no-erase repeat installation.
+6. Checks source did not change during the build and emits hashes/evidence.
+
+Those simulated writes happen only in host memory—not USB, the pedal or a dump.
+
+## Firmware behavior
+
+Codec: ~44,117.6 frames/s, stereo 24-bit right justified. Guitar uses RX left.
+Output is dual mono. DMA halves contain 128 stereo frames (~2.9 ms).
+
+The target engine runs at half rate (~22,059 Hz), with a seven-tap input
+half-band FIR and linearly interpolated output. Bypass/passthrough avoid this
+rate reduction. The 32,768-sample capture is ~1.49 s, volatile RAM only.
+Eight grains use fractional reads and a parabolic envelope; the float prototype
+uses Hann windows and is not bit-identical to this target backend.
+
+Space is a 180 ms base feedback delay plus four damped combs. Clock scales grain
+rate/duration/scan/birth rate and spatial delay lengths at 50/100/200%.
+Active grains are retimed too. This is a software approximation, not a changing
+codec clock or an exact reference reverb/clock implementation.
+
+High density/size may exhaust eight slots: new births are skipped, counted and
+shown as GRAIN LIMIT. There is no dynamic allocation or unbounded voice growth.
+Interpolation/pitch aliases, parameter/clock transitions, reverb coloration,
+clicks, noise and audible quality require further measurement/refinement.
+
+Physical controls (initial mapping):
+
+| Control | Action |
+| --- | --- |
+| Left footswitch | Whole digital effect bypass |
+| Right footswitch | Capture/freeze, then release to listening |
+| HOME | Alternate bypass |
+| FX / AMP / MOD | Select Size / Density / Spray |
+| DLY / REV / CAB | Select Delay / Reverb / Mix |
+| PARA turn | Adjust selected parameter |
+| PARA push | Cycle all nine parameters, including Rate / Scan / Clock |
+| MASTER | Physical output gain, maximum -6 dB |
+
+There are no hold/chord actions yet. DLY/REV/CAB share one ADC ladder: simultaneous
+presses are not supported. Independent Space/Capture bypass gestures remain a
+later product decision. Bypass is digital, not analog dry-through/true bypass.
+
+The LCD renderer uses actual grain state, an incremental peak overview and
+context help. Full frames are scheduled no faster than every 120 ms; four-row
+DMA strips allow main-loop USB work between transfers. Audio interrupts do not
+wait for screen rendering. This is an implementation boundary, not measured
+target performance.
+
+## Runtime diagnostics
+
+USB MIDI M-UPGRADE framing; pure host codec in `tools/runtime_protocol.py`:
+
+- `0x60`: eight LE u32s: protocol+mode, fault, blocks, late count, maximum audio
+  block microseconds, LCD timeouts, retained boots, flash-ID-supported flag.
+- `0x62`: 32 raw source SHA-256 bytes.
+- `0x64`: input/output peak magnitudes, valid capture samples, rejected births,
+  write index, selected parameter, MASTER gain Q15, freeze/bypass bits.
+
+Requests contain no body. This codec allowlists only these read-only commands.
+It does not open a port or expose OTA/ROM/write messages. Synth remote-panel
+HELLO/Android parameter control is **not** implemented here.
+
+Firmware still supports the existing M-UPGRADE update protocol, and the explicit
+stock ROM soft key. Do not send either during a read-only session.
+
+Faults: 1 retained CPU exception; 2 repeated DMA channel event; 3 missed block
+cadence; 4 unfinished RX half; 5 render exceeded deadline/new half arrived;
+6 intentionally stopped for update; 7 LCD DMA timeout. Stop on unexpected faults.
+No automatic resync, retry, fallback firmware, partition change or stock restore.
+
+## First supervised pilot gate
+
+Do not paste an unqualified updater command from another project.
+The synth supervisor's FM-1 remote HELLO is not Disposition's health protocol.
+`tools/pilot.py` adapts the pinned transport: old synth source/layout/health,
+exact loader identity/port, then Disposition source/mode/runtime diagnostics.
+It does not use the upstream installer's substring matching or resume path.
+
+Before a separately authorized install:
+
+1. Verify existing private full-backup manifests and recovery limitations.
+2. Read-only identity/layout/flash-ID evidence must still match the surveyed V17.
+3. Rebuild/test/validate exact passthrough artifact; record its SHA-256.
+4. Bind unambiguous application and loader MIDI ports; close competing editors
+   and release the phone's connection as appropriate.
+5. User present, stable USB/power and low safe physical output level.
+6. Use the reviewed pilot tool's identity/diagnostic gate for this app; no
+   substring port selection or skipped source/mode validation.
+7. After reconnect: verify source+mode, stable boots/counters, no new late events,
+   physically confirm LCD, and measure guitar-to-analog-output operation.
+
+Analog capture requires an external interface wired to the physical output.
+Source/identity and peak counters cannot substitute for that recording.
+Only after passthrough passes can a separately scoped granular pilot proceed.
+Automatic iteration remains disarmed until recovery and monitoring are qualified.
+
+### Pilot tooling
+
+No arguments opens no device. `ports` enumerates only. `preflight` validates the
+current passthrough package, both private original dumps and layout evidence,
+then queries the exact old MIDI port using stateless diagnostics. It does not
+claim the phone's panel lease, send an upgrade command or write flash.
+
+```sh
+python3 tools/pilot.py ports
+python3 tools/pilot.py preflight \
+  --package /exact/current/passthrough.fwsc \
+  --backup-dir /private/original-backup-directory \
+  --run-dir artifacts/runs/UNIQUE-readonly-preflight \
+  --application-port 'Felucca:Felucca MIDI 1'
+```
+
+`install` requires all explicit safety flags, the exact package SHA-256 and
+expected installed synth source. Only set them after actual user confirmation:
+user present, physical MASTER down, amp/headphones safely muted, stable power/
+USB, phone BLE disconnected, editors and other MIDI/flashing tools closed.
+The new application has **no BLE**, USB audio or synth; phone control will not
+continue through this pilot.
+
+```sh
+python3 tools/pilot.py install \
+  --package /exact/current/passthrough.fwsc \
+  --backup-dir /private/original-backup-directory \
+  --run-dir artifacts/runs/UNIQUE-supervised-pilot \
+  --application-port 'Felucca:Felucca MIDI 1' \
+  --expected-before-source EXACT_INSTALLED_SYNTH_SOURCE_SHA256 \
+  --confirm-package-sha256 EXACT_VALIDATED_PACKAGE_SHA256 \
+  --supervised --master-down --stable-power --editors-closed --phone-disconnected
+```
+
+The expected new names `Disposition Update:Disposition Update MIDI 1` and
+`Disposition:Disposition MIDI 1` derive from the descriptors/ALSA convention;
+they are not hardware-qualified yet. Unexpected names stop the pilot rather
+than being guessed. A reused evidence directory is refused. The journal records
+every phase and STOP; no automatic retry, resume, recovery or switch to granular.
+Phase completion from the wrong stage is never acknowledged. Transfers have
+request and total-time budgets.
+
+After installation the tool verifies source/mode, ten seconds of progressing
+DMA with stable boot/fault/deadline/LCD counters, supported flash, and near-zero
+MASTER gain. It reports physical LCD/audio as awaiting confirmation/unmeasured.
+It does not turn up the volume, play notes, declare analog audio passed or arm a
+subsequent installation.
