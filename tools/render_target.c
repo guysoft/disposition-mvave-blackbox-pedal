@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Host listening/screen fixture using the exact fixed-point target DSP and UI. */
-#include "../firmware/ui/screen.h"
+#include "../firmware/ui/pedal_view.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 
 static dr_engine engine;
 static uint16_t pixels[240u * 240u];
@@ -14,7 +15,16 @@ static void little(FILE *file, uint32_t value, uint32_t bytes)
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) { fprintf(stderr, "usage: %s audio.wav screen.ppm\n", argv[0]); return 2; }
+    dc_state panel = {.selected = DR_CLOCK};
+    if (argc == 4) {
+        if (!strcmp(argv[3], "pedal")) panel.view = DC_PEDAL_VIEW;
+        if (!strcmp(argv[3], "switches")) panel.view = DC_SWITCHES_VIEW;
+        if (!strcmp(argv[3], "dips")) panel.view = DC_DIPS_VIEW;
+    }
+    if (argc != 3 && (argc != 4 || panel.view == DC_ADVANCED_VIEW)) {
+        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|switches|dips]\n", argv[0]);
+        return 2;
+    }
     FILE *wav = fopen(argv[1], "wb");
     if (!wav) { perror(argv[1]); return 1; }
     FILE *ppm = fopen(argv[2], "wb");
@@ -42,7 +52,7 @@ int main(int argc, char **argv)
     }
     ds_view view = {0};
     ds_snapshot(&view, &engine);
-    ds_draw(pixels, &view, DR_CLOCK, 0);
+    pv_draw_panel(pixels, &view, &panel, 0);
     fputs("P6\n240 240\n255\n", ppm);
     for (uint32_t i = 0; i < 240u * 240u; i++) {
         uint16_t color = (uint16_t)((pixels[i] << 8) | (pixels[i] >> 8));

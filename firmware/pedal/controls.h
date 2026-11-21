@@ -4,11 +4,13 @@
 #include "../dsp/realtime.h"
 enum { DC_HOME, DC_FX, DC_AMP, DC_MOD, DC_DLY, DC_REV, DC_CAB,
        DC_LEFT, DC_RIGHT, DC_PUSH, DC_KEYS };
+enum { DC_ADVANCED_VIEW, DC_PEDAL_VIEW, DC_SWITCHES_VIEW, DC_DIPS_VIEW, DC_VIEWS };
+enum { DC_SWITCH_ROWS = 4, DC_DIP_BANK_SIZE = 8, DC_DIP_ROWS = 2 * DC_DIP_BANK_SIZE };
 typedef struct {
     dr_params params;
     uint16_t stable, candidate;
     uint8_t debounce[DC_KEYS], selected;
-    uint8_t view; /* 0=advanced grain view, 1=pedal surface */
+    uint8_t view, switch_row, dip_row;
 } dc_state;
 void dc_init(dc_state *state, dr_params params);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);

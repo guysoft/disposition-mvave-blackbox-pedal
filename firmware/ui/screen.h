@@ -8,7 +8,6 @@ typedef struct {
     uint16_t peaks[DR_WAVE];
     uint32_t valid, write, source, rejected;
     uint32_t blocks, max_us, late, fault, input_peak, output_peak, lcd_timeouts;
-    uint32_t view;
 } ds_view;
 /* RGB565 framebuffer in LCD wire byte order. Caller owns 240*240 pixels. */
 void ds_draw(uint16_t *pixels, const ds_view *view, uint32_t selected, int passthrough);

@@ -45,8 +45,20 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
     }
     uint16_t pressed = (uint16_t)(s->stable & ~old);
-    if (pressed & (1u << DC_HOME)) s->view ^= 1u;
-    if (s->view) {
+    if (pressed & (1u << DC_HOME)) s->view = (uint8_t)((s->view + 1u) % DC_VIEWS);
+    if (pressed & (1u << DC_LEFT)) s->params.bypass ^= 1u;
+    if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
+    if (s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
+        if (pressed & (1u << DC_PUSH)) {
+            if (s->view == DC_SWITCHES_VIEW)
+                s->switch_row = (uint8_t)((s->switch_row + 1u) % DC_SWITCH_ROWS);
+            else
+                s->dip_row = (uint8_t)((s->dip_row + 1u) % DC_DIP_ROWS);
+        }
+        /* No editable positions yet. Turning PARA must not reach dc_adjust. */
+        return pressed != 0;
+    }
+    if (s->view == DC_PEDAL_VIEW) {
         static const uint8_t pedal[6] = {DR_DELAY, DR_MIX, DR_SIZE, DR_REVERB, DR_CLOCK, DR_SPRAY};
         for (uint32_t k = DC_FX; k <= DC_CAB; k++)
             if (pressed & (1u << k)) s->selected = pedal[k - DC_FX];
@@ -62,8 +74,6 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             if (pressed & (1u << k)) s->selected = select[k - DC_FX];
         if (pressed & (1u << DC_PUSH)) s->selected = (uint8_t)((s->selected + 1u) % DR_PARAMETERS);
     }
-    if (pressed & (1u << DC_LEFT)) s->params.bypass ^= 1u;
-    if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
     if (encoder) dc_adjust(s, encoder);
     return pressed != 0 || encoder != 0;
 }

@@ -5,7 +5,7 @@
 static uint16_t pv_wire(uint16_t v) { return (uint16_t)((v << 8) | (v >> 8)); }
 static void pv_pixel(uint16_t *px, int x, int y, uint16_t c) { if ((unsigned)x < 240u && (unsigned)y < 240u) px[y*240+x] = pv_wire(c); }
 static void pv_rect(uint16_t *p, int x, int y, int w, int h, uint16_t c) { for (int r=y; r<y+h; r++) for (int cc=x; cc<x+w; cc++) pv_pixel(p, cc, r, c); }
-static const char pv_chars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./%?";
+static const char pv_chars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./%+?";
 static const uint8_t pv_letters[][7] = {
     {0,0,0,0,0,0,0}, {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
     {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30}, {31,16,16,30,16,16,31},
@@ -20,7 +20,7 @@ static const uint8_t pv_letters[][7] = {
     {30,1,1,14,1,1,30}, {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
     {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
     {14,17,17,15,1,1,14}, {0,0,0,31,0,0,0}, {0,0,0,0,0,12,12},
-    {1,2,2,4,8,8,16}, {25,25,2,4,8,19,19}, {14,17,1,2,4,0,4},
+    {1,2,2,4,8,8,16}, {25,25,2,4,8,19,19}, {0,4,4,31,4,4,0}, {14,17,1,2,4,0,4},
 };
 static void pv_text(uint16_t *px, int x, int y, const char *t, int sc, uint16_t c) { for (; *t && x+5*sc<=240; t++, x+=6*sc) { uint32_t i=0; while (pv_chars[i] && pv_chars[i]!=*t) i++; if (!pv_chars[i]) i=sizeof(pv_chars)-2u; for (int r=0;r<7;r++) for (int cc=0;cc<5;cc++) if (pv_letters[i][r] & (1u<<(4-cc))) pv_rect(px, x+cc*sc, y+r*sc, sc, sc, c); } }
 
@@ -153,4 +153,88 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
     else if (view->rejected) pv_text(pixels, 10, 22, "LIMIT", 1, col_amb);
     if (view->fault || view->late || view->lcd_timeouts)
         pv_text(pixels, 70, 22, view->fault ? "MUTED" : "CHECK", 1, col_red);
+}
+
+static void pv_switches(uint16_t *pixels, uint32_t selected)
+{
+    static const struct { const char *name, *positions, *note; } rows[DC_SWITCH_ROWS] = {
+        {"WET MODE", "REVERB / DELAY / SLIP", "NEEDS INDEPENDENT WET MODES"},
+        {"ROUTING", "IN / IN+LOOP / LOOP", "NEEDS SEPARATE SIGNAL PATHS"},
+        {"LOOP MODE", "ENV / TAPE / STRETCH", "CURRENT ENGINE USES GRAINS"},
+        {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
+    };
+    for (uint32_t i = 0; i < DC_SWITCH_ROWS; i++) {
+        int y = 31 + (int)i * 35;
+        if (i == selected) {
+            pv_rect(pixels, 8, y - 4, 224, 30, 0x2129);
+            pv_rect(pixels, 8, y - 4, 2, 30, col_mint);
+        }
+        pv_text(pixels, 15, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
+        pv_text(pixels, 15, y + 13, rows[i].positions, 1, col_dim);
+        pv_text(pixels, i == 3 ? 202 : 160, y,
+                i == 3 ? "LIVE" : "UNAVAILABLE", 1, i == 3 ? col_mint : col_amb);
+        if (i == selected) pv_text(pixels, 8, 184, rows[i].note, 1, col_ink);
+    }
+}
+
+static void pv_dips(uint16_t *pixels, uint32_t selected)
+{
+    static const struct { const char *name, *note; } rows[DC_DIP_ROWS] = {
+        {"TIME", "AUTOMATE WET TIME"},
+        {"MOD WET", "AUTOMATE WET MODIFY"},
+        {"CLOCK", "AUTOMATE CLOCK"},
+        {"MOD LOOP", "AUTOMATE LOOP MODIFY"},
+        {"LENGTH", "AUTOMATE LOOP LENGTH"},
+        {"BOUNCE", "CONTINUOUS OR ONE-SHOT RAMP"},
+        {"SWEEP", "RANGE TOWARD BOTTOM OR TOP"},
+        {"POLARITY", "NORMAL OR REVERSE EXP/CV"},
+        {"CLASSIC", "LEGACY SOUND AND RESPONSE"},
+        {"MISO", "MONO IN / STEREO OUT"},
+        {"SPREAD", "MODE-SPECIFIC STEREO"},
+        {"DRY KILL", "REMOVE DRY EVEN IN BYPASS"},
+        {"TRAILS", "WET TAILS AFTER BYPASS"},
+        {"LATCH", "LATCH FOOTSWITCH HOLD ACTIONS"},
+        {"NO DUB", "ZERO LOOP OVERDUB FEEDBACK"},
+        {"SMOOTH", "CONTINUOUS CLOCK ADJUSTMENT"},
+    };
+    pv_text(pixels, 8, 29, "CONTROL", 1, col_vio);
+    pv_text(pixels, 124, 29, "CUSTOMIZE", 1, col_vio);
+    for (uint32_t i = 0; i < DC_DIP_ROWS; i++) {
+        int x = i < DC_DIP_BANK_SIZE ? 8 : 124;
+        int y = 48 + (int)(i % DC_DIP_BANK_SIZE) * 15;
+        if (i == selected) {
+            pv_rect(pixels, x, y - 3, 108, 13, 0x2129);
+            pv_rect(pixels, x, y - 3, 2, 13, col_mint);
+        }
+        pv_text(pixels, x + 6, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
+        pv_text(pixels, x + 89, y, "--", 1, col_amb);
+        if (i == selected) pv_text(pixels, 8, 184, rows[i].note, 1, col_ink);
+    }
+    pv_text(pixels, 8, 170, "-- UNAVAILABLE", 1, col_amb);
+}
+
+void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel, int passthrough)
+{
+    if (panel->view == DC_PEDAL_VIEW) {
+        pv_draw(pixels, view, panel->selected);
+    } else if (panel->view == DC_SWITCHES_VIEW || panel->view == DC_DIPS_VIEW) {
+        int dips = panel->view == DC_DIPS_VIEW;
+        for (uint32_t i = 0; i < 240u*240u; i++) pixels[i] = pv_wire(col_bg);
+        pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
+        pv_text(pixels, 164, 8, dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
+        pv_rect(pixels, 8, 18, 224, 1, col_dim);
+        if (dips) pv_dips(pixels, panel->dip_row);
+        else pv_switches(pixels, panel->switch_row);
+        pv_rect(pixels, 8, 198, 224, 1, col_dim);
+        pv_text(pixels, 8, 206, "PARA CLICK NEXT ROW / READ ONLY", 1, col_dim);
+        pv_text(pixels, 8, 222, dips ? "HOME ADVANCED" : "HOME DIP SWITCHES", 1, col_mint);
+        const char *status = view->fault ? "MUTED" :
+                             view->late || view->lcd_timeouts ? "CHECK" :
+                             view->params.bypass ? "BYPASS" :
+                             view->params.frozen ? "HOLD" : "CAPTURE";
+        pv_text(pixels, 184, 222, status, 1, view->fault || view->late || view->lcd_timeouts ?
+                col_red : col_amb);
+    } else {
+        ds_draw(pixels, view, panel->selected, passthrough);
+    }
 }

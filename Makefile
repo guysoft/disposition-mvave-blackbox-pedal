@@ -42,7 +42,7 @@ sanitize: | build
 	./build/test-sanitize
 	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_realtime.c firmware/dsp/realtime.c -o build/test-realtime-sanitize
 	./build/test-realtime-sanitize
-	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c -o build/test-controls-sanitize
+	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c -o build/test-controls-sanitize
 	./build/test-controls-sanitize
 
 demo: build/render | artifacts

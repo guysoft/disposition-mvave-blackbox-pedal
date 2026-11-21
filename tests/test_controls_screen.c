@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-#include "../firmware/ui/screen.h"
+#include "../firmware/ui/pedal_view.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +10,65 @@ static void press(dc_state *state, uint32_t key)
     for (uint32_t i = 0; i < 11; i++) dc_tick(state, (uint16_t)(1u << key), 0);
     for (uint32_t i = 0; i < 11; i++) dc_tick(state, 0, 0);
 }
+
+static void test_menu(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    press(&state, DC_HOME);
+    assert(state.view == DC_PEDAL_VIEW);
+    press(&state, DC_CAB);
+    assert(state.selected == DR_SPRAY);
+    dc_tick(&state, 0, 2);
+    dr_params saved = state.params;
+    ds_view snapshot = {0};
+    ds_snapshot(&snapshot, &engine);
+    uint16_t *pixels = guarded + 1;
+
+    /* Holding HOME only advances once; an encoder step during entry is ignored. */
+    for (uint32_t i = 0; i < 40; i++)
+        dc_tick(&state, 1u << DC_HOME, i >= 10 ? 1 : 0);
+    assert(state.view == DC_SWITCHES_VIEW);
+    for (uint32_t i = 0; i < 11; i++) dc_tick(&state, 0, 0);
+
+    for (uint32_t page = DC_SWITCHES_VIEW; page <= DC_DIPS_VIEW; page++) {
+        assert(state.view == page);
+        uint32_t rows = page == DC_SWITCHES_VIEW ? DC_SWITCH_ROWS : DC_DIP_ROWS;
+        for (uint32_t row = 0; row < rows; row++) {
+            assert((page == DC_SWITCHES_VIEW ? state.switch_row : state.dip_row) == row);
+            assert(!dc_tick(&state, 0, INT32_MAX));
+            assert(!dc_tick(&state, 0, INT32_MIN));
+            press(&state, DC_FX);
+            assert(state.selected == DR_SPRAY);
+            assert(!memcmp(&state.params, &saved, sizeof saved));
+            pv_draw_panel(pixels, &snapshot, &state, 0);
+            /* Mint selection marker must move to the selected row/bank. */
+            int x = page == DC_DIPS_VIEW && row >= DC_DIP_BANK_SIZE ? 124 : 8;
+            uint32_t y = page == DC_SWITCHES_VIEW ? 27 + 35 * row :
+                         45 + 15 * (row % DC_DIP_BANK_SIZE);
+            assert(pixels[y * 240 + x] == 0xf69f);
+            assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
+            press(&state, DC_PUSH);
+        }
+        assert((page == DC_SWITCHES_VIEW ? state.switch_row : state.dip_row) == 0);
+        press(&state, DC_LEFT);
+        press(&state, DC_RIGHT);
+        assert(state.params.bypass && state.params.frozen);
+        press(&state, DC_LEFT);
+        press(&state, DC_RIGHT);
+        assert(!memcmp(&state.params, &saved, sizeof saved));
+        press(&state, DC_PUSH);
+        press(&state, DC_HOME);
+    }
+    assert(state.view == DC_ADVANCED_VIEW && state.selected == DR_SPRAY);
+    assert(!memcmp(&state.params, &saved, sizeof saved));
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    assert(state.view == DC_SWITCHES_VIEW && state.switch_row == 1);
+    press(&state, DC_HOME);
+    assert(state.view == DC_DIPS_VIEW && state.dip_row == 1);
+}
+
 int main(void)
 {
     dr_init(&engine);
@@ -20,11 +79,15 @@ int main(void)
     press(&state, DC_LEFT);
     assert(state.params.frozen && state.params.bypass);
     press(&state, DC_HOME);
-    assert(state.view == 1);
+    assert(state.view == DC_PEDAL_VIEW);
     press(&state, DC_LEFT);
     assert(!state.params.bypass);
     press(&state, DC_HOME);
-    assert(state.view == 0);
+    assert(state.view == DC_SWITCHES_VIEW);
+    press(&state, DC_HOME);
+    assert(state.view == DC_DIPS_VIEW);
+    press(&state, DC_HOME);
+    assert(state.view == DC_ADVANCED_VIEW);
     press(&state, DC_DLY); assert(state.selected == DR_DELAY);
     press(&state, DC_REV); assert(state.selected == DR_REVERB);
     press(&state, DC_FX); assert(state.selected == DR_SIZE);
@@ -49,6 +112,7 @@ int main(void)
     view.fault = 7; view.input_peak = 0x7fffff;
     ds_draw(guarded + 1, &view, DR_CLOCK, 1);
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
-    puts("Controls/UI: debounce, mapping, toggles, bounded editing, help, pixel guards PASS");
+    test_menu();
+    puts("Controls/UI: debounce, mapping, read-only menus, footswitches, pixel guards PASS");
     return 0;
 }

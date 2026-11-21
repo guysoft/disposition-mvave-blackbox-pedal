@@ -60,7 +60,6 @@ void ds_snapshot(ds_view *view, const dr_engine *engine)
     view->rejected = engine->rejected;
     for (uint32_t k = 0; k < DR_GRAINS; k++) view->grains[k] = engine->grains[k];
     for (uint32_t k = 0; k < DR_WAVE; k++) view->peaks[k] = engine->peaks[k];
-    /* view->view is driven by controls, not engine */
 }
 
 void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthrough)

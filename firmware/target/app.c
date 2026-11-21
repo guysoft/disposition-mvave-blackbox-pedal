@@ -287,7 +287,6 @@ static void dp_main(void)
             int32_t steps = (int32_t)(total - encoder_taken);
             encoder_taken = total;
             dc_tick(&panel, db_keys(ladder), steps);
-            screen_view.view = panel.view;
             uint32_t next = command_slot ^ 1u;
             commands[next] = (da_command){.params = panel.params, .gain = gain};
             RING_PUBLISH(); command_slot = next;
@@ -311,9 +310,7 @@ static void dp_main(void)
         } else if (ms - last_frame >= 120u) {
             last_frame = ms;
             dp_read_snapshot();
-            screen_view.view = panel.view; /* Must be after dp_read_snapshot, which overwrites the struct */
-            if (screen_view.view) pv_draw(framebuffer, &screen_view, panel.selected);
-            else ds_draw(framebuffer, &screen_view, panel.selected, !DP_GRANULAR);
+            pv_draw_panel(framebuffer, &screen_view, &panel, !DP_GRANULAR);
             row = 0;
         }
     }
