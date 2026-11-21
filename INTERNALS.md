@@ -11,7 +11,7 @@ sequencer, Android emulator, BLE stack or settings persistence are included.
 Startup holds CPU2, establishes SRAM/load sections and vectors, starts USB
 before LCD/audio, reads MASTER and flash ID, then starts TIMER5/ALNK.
 
-`firmware/dsp/realtime.c` owns 131,596 bytes on the host: capture, fixed grain
+`firmware/dsp/realtime.c` owns 164,412 bytes on the host: capture, fixed grain
 slots, delay/comb memory, incremental peaks and state. Codec-rate conversion and
 24-bit-safe gain live in the same tested portable module. Target `.pool` includes
 this engine and a 115,200-byte LCD framebuffer. General SRAM/pool budgets remain
@@ -26,8 +26,17 @@ framebuffer is immutable until the full transfer completes. No full-buffer
 waveform scan occurs in the audio interrupt.
 
 View and menu row selections belong to main-loop panel state, not the audio
-snapshot. Switches and DIPs are read-only; encoder steps on those pages never
-reach the DSP parameter editor.
+snapshot. Encoder steps on the menu pages never reach the knob editor. The
+granular build's Wet Mode row sends the selected mode through the existing
+audio mailbox; other menu rows are read-only.
+
+Baseline keeps its original DSP path. Delay has a separate bounded ring, fed
+by live input plus feedback. A time or clock change crossfades two fixed taps
+over 20 ms instead of dragging the read head. Retargets wait for an in-progress
+tap fade. Entering Delay invalidates old ring samples in constant time. The
+listening looper captures the active dry/echo mix; when frozen it plays its
+grains alongside the live Delay. The routing switch and independent channel
+bypass are not implemented.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

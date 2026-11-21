@@ -1,5 +1,31 @@
 # Progress
 
+## Delay mode — offline validated
+
+- Wet Mode now selects Baseline or Delay on the granular build. Delay has its
+  own feedback ring, TIME sets echo spacing, and MODIFY sets feedback.
+  Reverb, Slip, routing, independent wet bypass and the other menu rows
+  remain unavailable. Baseline is still the boot default.
+- Impulse tests verified echo spacing at all Clock settings, feedback from
+  single echo to unity, fixed-tap transitions, capture and bypass. Host tests
+  and ASan/UBSan passed; the Baseline fixture WAV was byte-identical to the
+  prior build's fixture. See `artifacts/target-delay.wav` for synthetic audio.
+- Both V17 packages passed offline validation at source `8a0648f2aaaabb27…`.
+  This build was not flashed or hardware-tested.
+
+## Switches and DIPs — supervised V17 update
+
+- One supervised update from `746024b3…` to `1f568d185fe6b094…` completed
+  both transfer phases. Readback matched the new source. The updater's
+  previously unreachable second phase was fixed and tested with a simulated
+  MIDI peer before installation.
+- The 10-second runtime check passed with advancing audio blocks, zero
+  faults, late blocks and LCD timeouts, and a maximum audio block of 554 µs.
+  MASTER remained at zero. Evidence: `artifacts/runs/menu-install-20261121-230057/`.
+- User confirmed the four-page HOME cycle and PARA menu behavior on the pedal.
+  Bypass and freeze appeared to work in a quick check; analog audio was not
+  measured. No retry, recovery or automatic flashing was performed.
+
 ## Switches and DIPs — offline only
 
 - HOME now visits four pages. Switches and DIPs remember their highlighted rows

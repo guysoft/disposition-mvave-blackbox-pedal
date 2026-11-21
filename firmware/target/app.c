@@ -238,6 +238,7 @@ static void dp_main(void)
     db_panel_init();
     dr_init(&engine);
     dc_init(&panel, engine.params);
+    panel.passthrough = !DP_GRANULAR;
     commands[0] = commands[1] = (da_command){.params = engine.params};
     usb_start(); /* MIDI/update interface before display and codec. */
     lcd_init();

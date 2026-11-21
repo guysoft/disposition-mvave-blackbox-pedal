@@ -15,6 +15,7 @@ static void test_menu(void)
 {
     dc_state state;
     dc_init(&state, engine.params);
+    state.passthrough = 1; /* All rows remain read-only on the passthrough build. */
     press(&state, DC_HOME);
     assert(state.view == DC_PEDAL_VIEW);
     press(&state, DC_CAB);
@@ -69,6 +70,42 @@ static void test_menu(void)
     assert(state.view == DC_DIPS_VIEW && state.dip_row == 1);
 }
 
+static void test_wet_mode(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    assert(state.view == DC_SWITCHES_VIEW && state.params.wet_mode == DR_WET_BASELINE);
+    assert(dc_tick(&state, 0, 1) && state.params.wet_mode == DR_WET_DELAY);
+    assert(!dc_tick(&state, 0, 1));
+    press(&state, DC_PUSH);
+    assert(!dc_tick(&state, 0, -1) && state.params.wet_mode == DR_WET_DELAY);
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    assert(state.view == DC_PEDAL_VIEW);
+    press(&state, DC_FX);
+    assert(dc_parameter(&state.params, state.selected) == DR_DELAY_TIME);
+    dc_tick(&state, 0, 1);
+    assert(state.params.delay_ms == 190 && state.params.delay == engine.params.delay);
+    press(&state, DC_DLY);
+    assert(dc_parameter(&state.params, state.selected) == DR_DELAY_FEEDBACK);
+    dc_tick(&state, 0, 64);
+    assert(state.params.feedback == 32768 && state.params.reverb == engine.params.reverb);
+    ds_view view = {.params = state.params};
+    pv_draw_panel(guarded + 1, &view, &state, 0);
+    assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
+    char text[24];
+    dc_value(text, &state.params, DR_DELAY_FEEDBACK);
+    assert(!strcmp(text, "100%"));
+    press(&state, DC_HOME);
+    for (uint32_t i = 1; i < DC_SWITCH_ROWS; i++) press(&state, DC_PUSH);
+    assert(dc_tick(&state, 0, -1) && state.params.wet_mode == DR_WET_BASELINE);
+    assert(state.params.delay_ms == 190 && state.params.feedback == 32768);
+    assert(dc_parameter(&state.params, state.selected) == DR_REVERB);
+}
+
 int main(void)
 {
     dr_init(&engine);
@@ -113,6 +150,7 @@ int main(void)
     ds_draw(guarded + 1, &view, DR_CLOCK, 1);
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
     test_menu();
-    puts("Controls/UI: debounce, mapping, read-only menus, footswitches, pixel guards PASS");
+    test_wet_mode();
+    puts("Controls/UI: debounce, mapping, wet mode, footswitches, pixel guards PASS");
     return 0;
 }

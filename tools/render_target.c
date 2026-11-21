@@ -16,13 +16,19 @@ static void little(FILE *file, uint32_t value, uint32_t bytes)
 int main(int argc, char **argv)
 {
     dc_state panel = {.selected = DR_CLOCK};
+    int delay = 0;
     if (argc == 4) {
         if (!strcmp(argv[3], "pedal")) panel.view = DC_PEDAL_VIEW;
         if (!strcmp(argv[3], "switches")) panel.view = DC_SWITCHES_VIEW;
         if (!strcmp(argv[3], "dips")) panel.view = DC_DIPS_VIEW;
+        if (!strcmp(argv[3], "delay")) {
+            panel.view = DC_PEDAL_VIEW;
+            panel.selected = DR_DELAY;
+            delay = 1;
+        }
     }
     if (argc != 3 && (argc != 4 || panel.view == DC_ADVANCED_VIEW)) {
-        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|switches|dips]\n", argv[0]);
+        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|switches|dips|delay]\n", argv[0]);
         return 2;
     }
     FILE *wav = fopen(argv[1], "wb");
@@ -36,6 +42,11 @@ int main(int argc, char **argv)
     little(wav, DR_RATE * 4u, 4); little(wav, 2, 2); little(wav, 16, 2);
     fwrite("data", 1, 4, wav); little(wav, frames * 2u, 4);
     dr_init(&engine);
+    if (delay) {
+        dr_params p = engine.params;
+        p.wet_mode = DR_WET_DELAY;
+        dr_configure(&engine, p);
+    }
     dr_audio path = {0};
     for (uint32_t i = 0; i < frames; i++) {
         if (i == 2u * DR_RATE * 2u) {

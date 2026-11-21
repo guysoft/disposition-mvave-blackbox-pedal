@@ -47,6 +47,9 @@ static int param_norm_q10(uint32_t param, const dr_params *p)
     case DR_MIX: return p->mix * 10 / 32767;
     case DR_SIZE: return (p->size_ms - 15) * 10 / 335;
     case DR_REVERB: return p->reverb * 10 / 24576;
+    case DR_DELAY_TIME: return (p->delay_ms - DR_DELAY_MIN_MS) * 10 /
+                              (DR_DELAY_MAX_MS - DR_DELAY_MIN_MS);
+    case DR_DELAY_FEEDBACK: return p->feedback * 10 / 32768;
     case DR_CLOCK: return p->clock_milli == 500 ? 0 : p->clock_milli == 2000 ? 10 : 5;
     case DR_SPRAY: return p->spray_ms * 10 / 500;
     default: return 5;
@@ -113,6 +116,7 @@ static void draw_knob(uint16_t *px, int cx, int cy, int norm10, int selected)
 
 void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
 {
+    int delay = view->params.wet_mode == DR_WET_DELAY;
     for (uint32_t i = 0; i < 240u*240u; i++) pixels[i] = pv_wire(col_bg);
     pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
     pv_text(pixels, 164, 8, "PEDAL", 1, col_vio);
@@ -120,21 +124,25 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
 
     for (int i = 0; i < 6; i++) {
         int sel = (int)knobs[i].param == (int)selected;
-        int norm = param_norm_q10(knobs[i].param, &view->params);
+        uint32_t param = dc_parameter(&view->params, knobs[i].param);
+        int norm = param_norm_q10(param, &view->params);
+        const char *caption = param == DR_DELAY_TIME ? "TIME" :
+                              param == DR_DELAY_FEEDBACK ? "MODIFY" : knobs[i].label;
         draw_knob(pixels, knobs[i].x, knobs[i].y, norm, sel);
         int width = 0;
-        for (const char *label = knobs[i].label; *label; label++) width += 6;
-        pv_text(pixels, knobs[i].x - width / 2, knobs[i].y + 24, knobs[i].label, 1, sel ? col_mint : col_ink);
+        for (const char *label = caption; *label; label++) width += 6;
+        pv_text(pixels, knobs[i].x - width / 2, knobs[i].y + 24, caption, 1, sel ? col_mint : col_ink);
         if (sel) pv_rect(pixels, knobs[i].x - 22, knobs[i].y - 23, 44, 2, col_mint);
     }
 
-    pv_text(pixels, 12, 130, "DELAY + REVERB", 1, col_vio);
+    pv_text(pixels, 12, 130, delay ? "DELAY MODE" : "DELAY + REVERB", 1, col_vio);
     pv_text(pixels, 146, 130, "GRAIN CAPTURE", 1, col_vio);
     pv_rect(pixels, 8, 140, 224, 1, col_dim);
     pv_rect(pixels, 8, 142, 224, 40, col_bg);
     pv_rect(pixels, 8, 182, 224, 1, col_dim);
 
     char val[24];
+    selected = dc_parameter(&view->params, selected);
     dc_value(val, &view->params, selected);
     pv_text(pixels, 8, 148, dc_name(selected), 1, col_vio);
     pv_text(pixels, 84, 146, val, 2, col_ink);
@@ -145,8 +153,8 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
     const char *right = view->params.frozen ? "HOLD" : "CAPTURE";
     pv_text(pixels, 12, 192, left, 1, view->params.bypass ? col_red : col_mint);
     pv_text(pixels, 156, 192, right, 1, view->params.frozen ? col_mint : col_amb);
-    pv_text(pixels, 6, 208, "FX ECHO   AMP MIX    MOD SIZE", 1, col_ink);
-    pv_text(pixels, 6, 220, "DLY VERB  REV CLOCK  CAB SPRAY", 1, col_ink);
+    pv_text(pixels, 6, 208, delay ? "FX TIME   AMP MIX    MOD SIZE" : "FX ECHO   AMP MIX    MOD SIZE", 1, col_ink);
+    pv_text(pixels, 6, 220, delay ? "DLY MODIFY  REV CLOCK  CAB SPRAY" : "DLY VERB  REV CLOCK  CAB SPRAY", 1, col_ink);
 
     if (view->input_peak >= 0x7f0000u) pv_text(pixels, 10, 22, "CLIP", 1, col_red);
     else if (view->rejected) pv_text(pixels, 10, 22, "LIMIT", 1, col_amb);
@@ -154,10 +162,10 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
         pv_text(pixels, 70, 22, view->fault ? "MUTED" : "CHECK", 1, col_red);
 }
 
-static void pv_switches(uint16_t *pixels, uint32_t selected)
+static void pv_switches(uint16_t *pixels, uint32_t selected, uint32_t mode, int passthrough)
 {
     static const struct { const char *name, *positions, *note; } rows[DC_SWITCH_ROWS] = {
-        {"WET MODE", "REVERB / DELAY / SLIP", "NEEDS INDEPENDENT WET MODES"},
+        {"WET MODE", "REVERB / DELAY / SLIP", "REVERB AND SLIP UNAVAILABLE"},
         {"ROUTING", "IN / IN+LOOP / LOOP", "NEEDS SEPARATE SIGNAL PATHS"},
         {"LOOP MODE", "ENV / TAPE / STRETCH", "CURRENT ENGINE USES GRAINS"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
@@ -169,10 +177,14 @@ static void pv_switches(uint16_t *pixels, uint32_t selected)
             pv_rect(pixels, 8, y - 4, 2, 30, col_mint);
         }
         pv_text(pixels, 15, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
+        int wet = i == DC_WET_ROW && !passthrough;
+        const char *active = mode == DR_WET_DELAY ? "DELAY" : "BASELINE";
         pv_text(pixels, 15, y + 13, rows[i].positions, 1, col_dim);
-        pv_text(pixels, i == 3 ? 202 : 160, y,
-                i == 3 ? "LIVE" : "UNAVAILABLE", 1, i == 3 ? col_mint : col_amb);
-        if (i == selected) pv_text(pixels, 8, 184, rows[i].note, 1, col_ink);
+        if (wet) pv_text(pixels, 69, y + 13, "DELAY", 1, col_mint);
+        pv_text(pixels, i == 3 ? 202 : 160, y, wet ? active : i == 3 ? "LIVE" : "UNAVAILABLE",
+                1, wet || i == 3 ? col_mint : col_amb);
+        if (i == selected) pv_text(pixels, 8, 184, i == DC_WET_ROW && passthrough ?
+                                  "UNAVAILABLE IN PASSTHROUGH" : rows[i].note, 1, col_ink);
     }
 }
 
@@ -223,9 +235,10 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         pv_text(pixels, 164, 8, dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
         pv_rect(pixels, 8, 18, 224, 1, col_dim);
         if (dips) pv_dips(pixels, panel->dip_row);
-        else pv_switches(pixels, panel->switch_row);
+        else pv_switches(pixels, panel->switch_row, view->params.wet_mode, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);
-        pv_text(pixels, 8, 206, "PARA CLICK NEXT ROW / READ ONLY", 1, col_dim);
+        pv_text(pixels, 8, 206, !dips && panel->switch_row == DC_WET_ROW && !passthrough ?
+                "CLICK NEXT / TURN BASELINE-DELAY" : "PARA CLICK NEXT ROW / READ ONLY", 1, col_dim);
         pv_text(pixels, 8, 222, dips ? "HOME ADVANCED" : "HOME DIP SWITCHES", 1, col_mint);
         const char *status = view->fault ? "MUTED" :
                              view->late || view->lcd_timeouts ? "CHECK" :

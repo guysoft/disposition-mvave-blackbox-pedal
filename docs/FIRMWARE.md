@@ -82,6 +82,16 @@ rate/duration/scan/birth rate and spatial delay lengths at 50/100/200%.
 Active grains are retimed too. This is a software approximation, not a changing
 codec clock.
 
+In the granular build's Switches page, turn PARA clockwise on Wet Mode to
+select Delay, or counterclockwise to restore Baseline. Delay has no reverb.
+TIME sets echo spacing (20–360 ms at 100% Clock; the readout includes clock
+scaling). MODIFY sets feedback: 0% gives one echo, 100% repeats at unity
+subject to saturation when more input is added. Time and Clock edits crossfade
+fixed taps. Delay settings are volatile; startup always uses Baseline.
+The current capture buffer is not reset by a mode change. While listening with
+Delay active, it records the dry/echo mix; when frozen, grains play alongside
+Delay. Independent wet bypass, routing, Reverb and Slip remain unavailable.
+
 High density/size may exhaust eight slots: new births are skipped, counted and
 shown as GRAIN LIMIT. There is no dynamic allocation or unbounded voice growth.
 Interpolation/pitch aliases, parameter/clock transitions, reverb coloration,
@@ -94,9 +104,9 @@ Physical controls:
 | Left footswitch | Whole digital effect bypass |
 | Right footswitch | Toggle freeze/listening |
 | HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
-| FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo / Mix / Size |
-| DLY / REV / CAB | Advanced: Delay / Reverb / Mix. Pedal: Verb / Clock / Spray |
-| PARA turn | Adjust selected parameter in Advanced or Pedal; no change in menus |
+| FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay) / Mix / Size |
+| DLY / REV / CAB | Advanced: Delay / Reverb (Time / Feedback in Delay) / Mix. Pedal: Verb (Modify in Delay) / Clock / Spray |
+| PARA turn | Adjust selected parameter in Advanced or Pedal; select Baseline/Delay on the granular Wet Mode row |
 | PARA push | Cycle parameters in Advanced or Pedal; advance the highlighted row in menus |
 | MASTER | Physical output gain, maximum -6 dB |
 

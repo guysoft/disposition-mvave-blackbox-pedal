@@ -21,5 +21,6 @@
   capture. Independent Space bypass and hold gestures remain deferred.
 - Rate-converted effect bandwidth and simple spatial algorithms are explicit
   first-build compromises.
-- HOME cycles Advanced, Pedal, Switches and DIPs. The last two pages describe
-  planned functions without changing audio; presets are Live only.
+- HOME cycles Advanced, Pedal, Switches and DIPs. The granular build can select
+  Delay on the Wet Mode row or return to Baseline. Remaining menu rows are
+  read-only; presets are Live only.

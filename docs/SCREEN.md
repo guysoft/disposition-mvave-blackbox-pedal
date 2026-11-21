@@ -64,9 +64,11 @@ overview; its currently overwritten bin is approximate.
 
 HOME cycles Advanced → Pedal → Switches → DIPs. The Switches page lists the
 front switch positions; the DIPs page shows the Control and Customize banks.
-Press PARA to advance the highlight. Turning PARA and pressing the six
-parameter buttons on either menu page does not edit the sound. The footswitches
-still control whole-effect bypass and capture/freeze. Presets remain Live;
+Press PARA to advance the highlight. On the granular build, turn PARA
+clockwise on Wet Mode to select Delay or counterclockwise for Baseline.
+On other rows, turning PARA has no effect. The six parameter buttons do
+not edit sound on the menu pages. The footswitches still control whole-effect
+bypass and capture/freeze. Presets remain Live;
 there are no saved slots or save gestures. Unsupported functions are marked
 unavailable instead of showing a fake on/off position.
 
@@ -76,6 +78,7 @@ Render either menu offline with the same C renderer:
 make target-demo
 ./build/render-target artifacts/target-demo.wav artifacts/target-switches.ppm switches
 ./build/render-target artifacts/target-demo.wav artifacts/target-dips.ppm dips
+./build/render-target artifacts/target-delay.wav artifacts/target-delay.ppm delay
 ```
 
 Target frames are scheduled every 120 ms or slower, sent in four-row DMA strips.

@@ -114,6 +114,7 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     ds_text(pixels, 24, 156, "GRAINS", 1, mint);
     ds_text(pixels, 142, 156, "1.49S MEMORY", 1, dim);
     ds_rect(pixels, 12, 171, 216, 1, dim);
+    selected = dc_parameter(&v->params, selected);
     ds_text(pixels, 12, 179, dc_name(selected), 1, violet);
     dc_value(value, &v->params, selected);
     ds_text(pixels, 96, 176, value, 2, ink);

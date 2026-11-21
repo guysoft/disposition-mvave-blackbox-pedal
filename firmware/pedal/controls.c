@@ -11,11 +11,20 @@ void dc_init(dc_state *state, dr_params params)
     *state = (dc_state){.params = params};
 }
 
+uint32_t dc_parameter(const dr_params *p, uint32_t slot)
+{
+    if (p->wet_mode == DR_WET_DELAY) {
+        if (slot == DR_DELAY) return DR_DELAY_TIME;
+        if (slot == DR_REVERB) return DR_DELAY_FEEDBACK;
+    }
+    return slot;
+}
+
 static void dc_adjust(dc_state *s, int32_t step)
 {
     dr_params *p = &s->params;
     step = dc_clamp(step, -64, 64);
-    switch (s->selected) {
+    switch (dc_parameter(p, s->selected)) {
     case DR_SIZE: p->size_ms = dc_clamp(p->size_ms + step * 5, 15, 350); break;
     case DR_DENSITY: p->density = dc_clamp(p->density + step, 1, 60); break;
     case DR_SPRAY: p->spray_ms = dc_clamp(p->spray_ms + step * 10, 0, 500); break;
@@ -24,6 +33,10 @@ static void dc_adjust(dc_state *s, int32_t step)
     case DR_MIX: p->mix = dc_clamp(p->mix + step * 1024, 0, 32767); break;
     case DR_DELAY: p->delay = dc_clamp(p->delay + step * 1024, 0, 24576); break;
     case DR_REVERB: p->reverb = dc_clamp(p->reverb + step * 1024, 0, 24576); break;
+    case DR_DELAY_TIME:
+        p->delay_ms = dc_clamp(p->delay_ms + step * 10, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
+        break;
+    case DR_DELAY_FEEDBACK: p->feedback = dc_clamp(p->feedback + step * 1024, 0, 32768); break;
     case DR_CLOCK:
         if (step > 0) p->clock_milli = p->clock_milli == 500 ? 1000 : 2000;
         if (step < 0) p->clock_milli = p->clock_milli == 2000 ? 1000 : 500;
@@ -55,7 +68,15 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             else
                 s->dip_row = (uint8_t)((s->dip_row + 1u) % DC_DIP_ROWS);
         }
-        /* No editable positions yet. Turning PARA must not reach dc_adjust. */
+        if (encoder && s->view == DC_SWITCHES_VIEW && s->switch_row == DC_WET_ROW &&
+            !s->passthrough && !(pressed & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
+            uint32_t mode = encoder > 0 ? DR_WET_DELAY : DR_WET_BASELINE;
+            if (s->params.wet_mode != mode) {
+                s->params.wet_mode = mode;
+                return 1;
+            }
+        }
+        /* Menu steps must not reach dc_adjust. */
         return pressed != 0;
     }
     if (s->view == DC_PEDAL_VIEW) {
@@ -81,8 +102,8 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
 const char *dc_name(uint32_t parameter)
 {
     static const char *const names[] = {"SIZE", "DENSITY", "SPRAY", "RATE", "SCAN",
-                                        "MIX", "DELAY", "REVERB", "CLOCK"};
-    return parameter < DR_PARAMETERS ? names[parameter] : "?";
+                                        "MIX", "DELAY", "REVERB", "CLOCK", "TIME", "FEEDBACK"};
+    return parameter < sizeof(names) / sizeof(names[0]) ? names[parameter] : "?";
 }
 
 const char *dc_help(uint32_t parameter)
@@ -92,9 +113,9 @@ const char *dc_help(uint32_t parameter)
         "SCATTER SOURCE POSITIONS", "GRAIN SPEED AND PITCH",
         "MOVE THROUGH THE MEMORY", "LIVE INPUT VS GRAINS",
         "AMOUNT OF SPACED ECHOES", "AMOUNT OF AMBIENT TAIL",
-        "SHIFT GRAINS AND SPACE",
+        "SHIFT GRAINS AND SPACE", "ECHO SPACING AT CURRENT CLOCK", "AMOUNT FED BACK INTO DELAY",
     };
-    return parameter < DR_PARAMETERS ? help[parameter] : "";
+    return parameter < sizeof(help) / sizeof(help[0]) ? help[parameter] : "";
 }
 
 static void dc_number(char out[24], int32_t value, const char *unit)
@@ -120,6 +141,8 @@ void dc_value(char out[24], const dr_params *p, uint32_t parameter)
     case DR_DELAY: dc_number(out, p->delay * 100 / 32767, "%"); break;
     case DR_REVERB: dc_number(out, p->reverb * 100 / 32767, "%"); break;
     case DR_CLOCK: dc_number(out, p->clock_milli / 10, "%"); break;
+    case DR_DELAY_TIME: dc_number(out, p->delay_ms * 1000 / p->clock_milli, " MS"); break;
+    case DR_DELAY_FEEDBACK: dc_number(out, p->feedback * 100 / 32768, "%"); break;
     default: out[0] = 0; break;
     }
 }
