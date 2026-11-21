@@ -18,6 +18,7 @@ int32_t dr_rj24(uint32_t word)
 }
 
 #define DR_FADE_SAMPLES (DR_RATE * 80u / 1000u)
+#define DR_TAP_FADE (DR_RATE * 20u / 1000u)
 void dr_configure(dr_engine *engine, dr_params p)
 {
     p.size_ms = dr_limit(p.size_ms, 15, 350);
@@ -31,6 +32,16 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.clock_milli = p.clock_milli < 750 ? 500 : p.clock_milli > 1500 ? 2000 : 1000;
     p.frozen = p.frozen != 0;
     p.bypass = p.bypass != 0;
+    p.wet_mode = p.wet_mode == DR_WET_DELAY ? DR_WET_DELAY : DR_WET_BASELINE;
+    p.delay_ms = dr_limit(p.delay_ms, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
+    p.feedback = dr_limit(p.feedback, 0, 32768);
+    if (p.wet_mode == DR_WET_DELAY) {
+        engine->delay_target = (uint32_t)p.delay_ms * DR_RATE / (uint32_t)p.clock_milli;
+        if (engine->params.wet_mode != p.wet_mode) {
+            engine->delay_length = engine->delay_target;
+            engine->delay_fade = engine->delay_filled = engine->wet_delay_write = 0;
+        }
+    }
     if (p.frozen != engine->params.frozen) {
         engine->prev_frozen = engine->params.frozen;
         engine->fade_remain = DR_FADE_SAMPLES;
@@ -61,6 +72,7 @@ void dr_init(dr_engine *engine)
         .size_ms = 160, .density = 35, .spray_ms = 50,
         .rate_q16 = 65536, .scan_milli = 80,
         .mix = 20000, .delay = 8000, .reverb = 9000, .clock_milli = 1000,
+        .delay_ms = 180, .feedback = 18000,
     });
 }
 
@@ -121,22 +133,58 @@ static int32_t dr_space(dr_engine *engine, int32_t input)
     return feed + (tail / 4) * engine->params.reverb / 32768;
 }
 
+static int32_t dr_delay_tap(const dr_engine *engine, uint32_t length)
+{
+    return length <= engine->delay_filled ?
+        engine->wet_delay_line[(engine->wet_delay_write - length) & 16383u] : 0;
+}
+
+static int32_t dr_delay_echo(dr_engine *engine, int16_t input)
+{
+    /* Crossfade fixed taps instead of moving a read head. A new target
+     * waits for the current crossfade, so rapid turns never reset its phase. */
+    if (!engine->delay_fade && engine->delay_target != engine->delay_length) {
+        engine->delay_fade = DR_TAP_FADE;
+        engine->delay_next = engine->delay_target;
+    }
+    int32_t echo = dr_delay_tap(engine, engine->delay_length);
+    if (engine->delay_fade) {
+        int32_t next = dr_delay_tap(engine, engine->delay_next);
+        --engine->delay_fade;
+        echo += (next - echo) * (int32_t)(DR_TAP_FADE - engine->delay_fade) / (int32_t)DR_TAP_FADE;
+        if (!engine->delay_fade) engine->delay_length = engine->delay_next;
+    }
+    engine->wet_delay_line[engine->wet_delay_write] =
+        dr_sat(input + echo * engine->params.feedback / 32768);
+    engine->wet_delay_write = (engine->wet_delay_write + 1u) & 16383u;
+    if (engine->delay_filled < 16384u) engine->delay_filled++;
+    return echo;
+}
+
 int16_t dr_process(dr_engine *engine, int16_t input)
 {
+    int delay = engine->params.wet_mode == DR_WET_DELAY;
+    int32_t echo = delay ? dr_delay_echo(engine, input) : 0;
+    int32_t dry = (int32_t)input * (32767 - engine->params.mix);
     if (!engine->params.frozen) {
+        int16_t captured = delay && !engine->params.bypass ?
+            dr_sat((dry + echo * engine->params.mix) / 32768) : input;
         uint32_t bin = engine->write >> 8;
-        uint32_t magnitude = (uint32_t)(input < 0 ? -(int32_t)input : input);
+        uint32_t magnitude = (uint32_t)(captured < 0 ? -(int32_t)captured : captured);
         if (!(engine->write & 255u)) engine->peaks[bin] = 0;
         if (magnitude > engine->peaks[bin]) engine->peaks[bin] = (uint16_t)magnitude;
-        engine->memory[engine->write] = input;
+        engine->memory[engine->write] = captured;
         engine->write = (engine->write + 1u) & DR_MASK;
         if (engine->valid < DR_CAPACITY) engine->valid++;
     }
-    if (!engine->valid) return input;
-    engine->birth_phase += (uint32_t)(engine->params.density * engine->params.clock_milli);
-    if (engine->birth_phase >= DR_RATE * 1000u) {
-        engine->birth_phase -= DR_RATE * 1000u;
-        dr_birth(engine);
+    if (engine->valid) {
+        engine->birth_phase += (uint32_t)(engine->params.density * engine->params.clock_milli);
+        if (engine->birth_phase >= DR_RATE * 1000u) {
+            engine->birth_phase -= DR_RATE * 1000u;
+            dr_birth(engine);
+        }
+    } else if (!delay) {
+        return input;
     }
     int32_t wet = 0;
     for (uint32_t i = 0; i < DR_GRAINS; i++) {
@@ -161,9 +209,12 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     scan = scan / 1000 * engine->params.clock_milli +
            scan % 1000 * engine->params.clock_milli / 1000;
     engine->source_phase = (engine->source_phase + (uint32_t)scan) & DR_PHASE_MASK;
-    int32_t mixed = ((int32_t)input * (32767 - engine->params.mix) +
-                     wet / 8 * engine->params.mix) / 32768;
-    int16_t effected = dr_sat(dr_space(engine, mixed));
+    if (delay && !engine->params.frozen) wet = 0;
+    /* Average is bounded by a full-scale grain sample. Sum in sample units
+     * for the Delay branch so neither Q15 product sum can overflow. */
+    int32_t mixed = (dry + wet / 8 * engine->params.mix) / 32768;
+    int16_t effected = delay ? dr_sat(mixed + echo * engine->params.mix / 32768) :
+                               dr_sat(dr_space(engine, mixed));
     int16_t out = engine->params.bypass ? (int16_t)input : effected;
     if (engine->fade_remain) {
         out = (int16_t)(((int32_t)engine->fade_anchor * (int32_t)engine->fade_remain +

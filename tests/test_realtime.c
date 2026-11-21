@@ -6,6 +6,68 @@
 
 static dr_engine engine, same;
 
+static void delay_impulse(int32_t time, int32_t feedback, int32_t clock)
+{
+    dr_init(&engine);
+    dr_params p = engine.params;
+    p.wet_mode = DR_WET_DELAY;
+    p.mix = 32767;
+    p.delay_ms = time; p.feedback = feedback; p.clock_milli = clock;
+    dr_configure(&engine, p);
+    uint32_t spacing = (uint32_t)time * DR_RATE / (uint32_t)clock;
+    int32_t repeat = 12000;
+    for (uint32_t i = 0; i <= 3 * spacing; i++) {
+        int32_t expected = 0;
+        if (i && i % spacing == 0) {
+            expected = repeat * 32767 / 32768;
+            repeat = repeat * feedback / 32768;
+        }
+        assert(dr_process(&engine, i == 0 ? 12000 : 0) == expected);
+        assert(engine.memory[i & DR_MASK] == expected);
+    }
+    assert(engine.comb_write[0] == 0 && engine.delay_write == 0);
+}
+
+static void test_delay(void)
+{
+    delay_impulse(20, 0, 1000);
+    delay_impulse(130, 16384, 2000);
+    delay_impulse(360, 32768, 500);
+
+    dr_params p = engine.params;
+    uint32_t old = engine.delay_length;
+    p.delay_ms = 200;
+    dr_configure(&engine, p);
+    uint32_t next = engine.delay_target;
+    engine.wet_delay_line[(engine.wet_delay_write - old) & 16383u] = -12000;
+    engine.wet_delay_line[(engine.wet_delay_write - next) & 16383u] = 12000;
+    int16_t out = dr_process(&engine, 0);
+    assert(out < -11000 && out > -12000);
+    assert(engine.delay_length == old && engine.delay_next == next && engine.delay_fade);
+    p.delay_ms = 100;
+    dr_configure(&engine, p);
+    uint32_t remain = engine.delay_fade;
+    while (remain--) dr_process(&engine, 0);
+    assert(engine.delay_length == next && !engine.delay_fade);
+    dr_process(&engine, 0);
+    assert(engine.delay_next == engine.delay_target && engine.delay_fade);
+
+    p.bypass = 1;
+    dr_configure(&engine, p);
+    uint32_t write = engine.write;
+    assert(dr_process(&engine, -3000) == -3000 && engine.memory[write] == -3000);
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    write = engine.write;
+    dr_process(&engine, 3000);
+    assert(engine.write == write);
+    p.wet_mode = DR_WET_BASELINE;
+    dr_configure(&engine, p);
+    p.wet_mode = DR_WET_DELAY;
+    dr_configure(&engine, p);
+    assert(!engine.delay_filled && !engine.delay_fade && engine.delay_length == engine.delay_target);
+}
+
 int main(void)
 {
     assert(dr_rj24(0x00800000u) == -8388608);
@@ -70,6 +132,8 @@ int main(void)
     dr_configure(&engine, p);
     assert(engine.grains[active].step == before.step / 2);
     assert(engine.grains[active].duration == before.duration * 2);
+    test_delay();
+    puts("Delay: impulse timing, feedback, fixed-tap transitions, capture, bypass PASS");
     puts("Realtime DSP: RJ24, saturation, bypass, wrap, freeze, reverse, bounded voices, determinism PASS");
     printf("Realtime engine storage: %zu bytes\n", sizeof(engine));
     return 0;
