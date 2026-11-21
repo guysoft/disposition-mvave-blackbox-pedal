@@ -28,6 +28,7 @@
 #include "../dsp/realtime.c"
 #include "../pedal/controls.c"
 #include "../ui/screen.c"
+#include "../ui/pedal_view.c"
 extern void isr_timer5(void), isr_alnk0(void);
 static const char dp_image_identity[] __attribute__((used)) =
     "Disposition/v17/" DP_MODE_TAG "/" DP_SOURCE_HEX;
@@ -207,6 +208,12 @@ static void dp_diagnostics(uint32_t decoded)
             v->params.frozen | (v->params.bypass << 1)};
         for (uint32_t i = 0; i < 8; i++) ota_wr32(body + i * 4u, words[i]);
         ota_send_msg(0x64, body, 32);
+    } else if (ota_dec[2] == 0x66u) {
+        uint32_t words[8] = {panel.stable, panel.candidate, panel.view, panel.selected,
+                             ~FM1_PR(FM1_PA, FM1_IN), ~FM1_PR(FM1_PH, FM1_IN),
+                             encoder.enc_prev, 0x666u};
+        for (uint32_t i = 0; i < 8; i++) ota_wr32(body + i * 4u, words[i]);
+        ota_send_msg(0x66, body, 32);
     }
 }
 
@@ -280,6 +287,7 @@ static void dp_main(void)
             int32_t steps = (int32_t)(total - encoder_taken);
             encoder_taken = total;
             dc_tick(&panel, db_keys(ladder), steps);
+            screen_view.view = panel.view;
             uint32_t next = command_slot ^ 1u;
             commands[next] = (da_command){.params = panel.params, .gain = gain};
             RING_PUBLISH(); command_slot = next;
@@ -304,7 +312,8 @@ static void dp_main(void)
             last_frame = ms;
             dp_read_snapshot();
             screen_view.view = panel.view; /* Must be after dp_read_snapshot, which overwrites the struct */
-            ds_draw(framebuffer, &screen_view, panel.selected, !DP_GRANULAR);
+            if (screen_view.view) pv_draw(framebuffer, &screen_view, panel.selected);
+            else ds_draw(framebuffer, &screen_view, panel.selected, !DP_GRANULAR);
             row = 0;
         }
     }
