@@ -303,6 +303,7 @@ static void dp_main(void)
         } else if (ms - last_frame >= 120u) {
             last_frame = ms;
             dp_read_snapshot();
+            screen_view.view = panel.view; /* Must be after dp_read_snapshot, which overwrites the struct */
             ds_draw(framebuffer, &screen_view, panel.selected, !DP_GRANULAR);
             row = 0;
         }
