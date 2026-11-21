@@ -32,16 +32,13 @@ static const struct {
     const char *label;
     int x, y;
 } knobs[6] = {
-    {DR_DELAY, "TIME",  34,  38},
+    {DR_DELAY, "ECHO",  34,  38},
     {DR_MIX,   "MIX",  112,  38},
-    {DR_SIZE,  "LENGTH",186,  38},
-    {DR_REVERB,"MOD A", 34,  98},
+    {DR_SIZE,  "SIZE",  186, 38},
+    {DR_REVERB,"VERB",  34,  98},
     {DR_CLOCK, "CLOCK",112,  98},
-    {DR_SPRAY, "MOD B",186,  98},
+    {DR_SPRAY, "SPRAY", 186, 98},
 };
-
-static const char *pedal_mode_wet = "SPACE";
-static const char *pedal_mode_micro = "STRETCH";
 
 static int param_norm_q10(uint32_t param, const dr_params *p)
 {
@@ -125,12 +122,14 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
         int sel = (int)knobs[i].param == (int)selected;
         int norm = param_norm_q10(knobs[i].param, &view->params);
         draw_knob(pixels, knobs[i].x, knobs[i].y, norm, sel);
-        pv_text(pixels, knobs[i].x - 12, knobs[i].y + 24, knobs[i].label, 1, sel ? col_mint : col_ink);
+        int width = 0;
+        for (const char *label = knobs[i].label; *label; label++) width += 6;
+        pv_text(pixels, knobs[i].x - width / 2, knobs[i].y + 24, knobs[i].label, 1, sel ? col_mint : col_ink);
         if (sel) pv_rect(pixels, knobs[i].x - 22, knobs[i].y - 23, 44, 2, col_mint);
     }
 
-    pv_text(pixels, 20, 130, pedal_mode_wet, 1, col_vio);
-    pv_text(pixels, 146, 130, pedal_mode_micro, 1, col_vio);
+    pv_text(pixels, 12, 130, "DELAY + REVERB", 1, col_vio);
+    pv_text(pixels, 146, 130, "GRAIN CAPTURE", 1, col_vio);
     pv_rect(pixels, 8, 140, 224, 1, col_dim);
     pv_rect(pixels, 8, 142, 224, 40, col_bg);
     pv_rect(pixels, 8, 182, 224, 1, col_dim);
@@ -146,8 +145,8 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
     const char *right = view->params.frozen ? "HOLD" : "CAPTURE";
     pv_text(pixels, 12, 192, left, 1, view->params.bypass ? col_red : col_mint);
     pv_text(pixels, 156, 192, right, 1, view->params.frozen ? col_mint : col_amb);
-    pv_text(pixels, 6, 208, "FX TIME  AMP MIX  MOD LENGTH", 1, col_ink);
-    pv_text(pixels, 6, 220, "CAB CLOCK  DLY SPACE  REV STRETCH", 1, col_ink);
+    pv_text(pixels, 6, 208, "FX ECHO   AMP MIX    MOD SIZE", 1, col_ink);
+    pv_text(pixels, 6, 220, "DLY VERB  REV CLOCK  CAB SPRAY", 1, col_ink);
 
     if (view->input_peak >= 0x7f0000u) pv_text(pixels, 10, 22, "CLIP", 1, col_red);
     else if (view->rejected) pv_text(pixels, 10, 22, "LIMIT", 1, col_amb);
