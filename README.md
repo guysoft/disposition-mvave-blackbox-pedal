@@ -1,6 +1,6 @@
 # Disposition
 
-A standalone ambient pedal for the **M-VAVE ANN BlackBox**.
+A standalone ambient micro-looper for the **M-VAVE ANN BlackBox**.
 Independent project; not affiliated with M-VAVE or Felucca.
 
 The goal: catch a moment of guitar, stretch/reverse it, and dissolve it into
@@ -21,9 +21,13 @@ separately gated; Bluetooth and persistence are off.
 
 Granular build: ~1.49-second mono capture, eight grain slots, freeze, signed
 playback rate, scan/spray, delay, compact comb reverb and a shared ½/1/2×
-software Clock. This is an early implementation, not equivalent fidelity.
+software Clock. This is an early implementation.
 Bypass/passthrough keep the full-rate digital input; effects run at half rate.
 All output respects physical MASTER with a -6 dB maximum ceiling.
+
+HOME cycles Advanced → Pedal → Switches → DIPs. On the last two pages,
+PARA click advances the selection. The menu is read-only for now: current
+sound stays Live, and unsupported switches and preset slots are unavailable.
 
 The original float host prototype and browser study remain useful references.
 They use a different buffer/window/voice budget than the target build.
@@ -103,7 +107,6 @@ Set `PYTHON=/path/to/python` for an existing environment containing pytest.
 4. Refine smoothing, alias control, spatial sound and performance gestures.
 5. Integrate the synth project's proven Bluetooth control into this application.
 
-No exact reproduction of third-party algorithms or sound is claimed. See
-[screen design](docs/SCREEN.md), [hardware gates](docs/HARDWARE.md) and
+See [screen design](docs/SCREEN.md), [hardware gates](docs/HARDWARE.md) and
 [source references](docs/REFERENCES.md). Original code is GPL-3.0-only;
 see `LICENSE` and `CREDITS.md`.

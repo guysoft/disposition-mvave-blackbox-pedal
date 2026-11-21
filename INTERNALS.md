@@ -25,6 +25,10 @@ debounce, USB polling, OTA dispatch and LCD work. SPI DMA runs in four-row strip
 framebuffer is immutable until the full transfer completes. No full-buffer
 waveform scan occurs in the audio interrupt.
 
+View and menu row selections belong to main-loop panel state, not the audio
+snapshot. Switches and DIPs are read-only; encoder steps on those pages never
+reach the DSP parameter editor.
+
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead
 of trying arbitrary half flips. Render deadline/phase and LCD transfer faults

@@ -1,7 +1,8 @@
 # Workflow
 
 - User chose the name disposition-mvave-blackbox-pedal and a dedicated Git repo.
-- the reference product is the sound reference, not an exact cloning requirement.
+- Verify reference control behavior against the manual; use original implementation
+  and artwork. Keep the reference product name out of source and commit messages.
 - Separate firmware is desired; synth/Bluetooth work is a platform reference.
 - User wants informative, attractive animations and explanations of controls.
 - Build a real visualization foundation early, not unrelated decorative particles.

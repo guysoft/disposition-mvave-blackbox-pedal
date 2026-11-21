@@ -1,5 +1,22 @@
 # Progress
 
+## Switches and DIPs — offline only
+
+- HOME now visits four pages. Switches and DIPs remember their highlighted rows
+  until reboot; all options are read-only and presets are Live only. The audio
+  engine, bypass and capture/freeze gestures are unchanged.
+- The tagged `v0.2.0-pedal-ui` source fingerprint (`ae7c26e6…`) does not match
+  the previously flashed HOME-fix artifact (`746024b3…`). The artifact's
+  package SHA-256 was rechecked (`bef5aafb…`). The tagged target still has the
+  `0x66` handler, but the host codec lacks that command. Do not infer artifact
+  equivalence or diagnostic support from the tag annotation.
+- `v0.1.0-audio-baseline` and its exact saved rollback package are unchanged.
+  No device operation was performed for this menu.
+- Host tests and ASan/UBSan passed. The synthetic target WAV is byte-identical
+  to the WAV rendered from the audio baseline tag. Both V17 variants built
+  and validated offline under source `1be3c4902d895f77…`; the new image has not
+  been hardware-tested.
+
 ## 2026-11-20: supervised passthrough pilot — INSTALLED
 
 Scope: one supervised passthrough install on the surveyed V17 unit, authorized

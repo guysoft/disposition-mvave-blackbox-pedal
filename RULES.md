@@ -1,7 +1,7 @@
 # Development rules
 
 - Keep original code GPL-3.0-only; retain upstream notices for imported code.
-- Never import proprietary third-party firmware, artwork or unlicensed UI assets.
+- Never import proprietary pedal firmware, artwork or unlicensed UI assets.
 - Pin platform source and review its licences before importing it.
 - Keep vendor/platform immutable; import from pinned Git objects only, verify all
   imported hashes on build, and put new hardware/application code outside it.

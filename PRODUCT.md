@@ -1,6 +1,6 @@
 # Disposition product requirements
 
-- Separate, standalone Blackbox firmware; the reference product is the musical reference.
+- Separate, standalone Blackbox firmware for granular capture and spatial effects.
 - Always-listening micro-capture, forward/reverse and tape-speed playback,
   granular stretch, spatial delay/reverb and shared musical Clock.
 - First target is surveyed V17 hardware. Mono input is acceptable initially.
@@ -20,4 +20,6 @@
 - Initial left footswitch bypasses the whole digital effect; right toggles
   capture. Independent Space bypass and hold gestures remain deferred.
 - Rate-converted effect bandwidth and simple spatial algorithms are explicit
-  first-build compromises, not claims of reference sound equivalence.
+  first-build compromises.
+- HOME cycles Advanced, Pedal, Switches and DIPs. The last two pages describe
+  planned functions without changing audio; presets are Live only.

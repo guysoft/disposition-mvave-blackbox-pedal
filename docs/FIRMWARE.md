@@ -80,24 +80,24 @@ uses Hann windows and is not bit-identical to this target backend.
 Space is a 180 ms base feedback delay plus four damped combs. Clock scales grain
 rate/duration/scan/birth rate and spatial delay lengths at 50/100/200%.
 Active grains are retimed too. This is a software approximation, not a changing
-codec clock or an exact reference reverb/clock implementation.
+codec clock.
 
 High density/size may exhaust eight slots: new births are skipped, counted and
 shown as GRAIN LIMIT. There is no dynamic allocation or unbounded voice growth.
 Interpolation/pitch aliases, parameter/clock transitions, reverb coloration,
 clicks, noise and audible quality require further measurement/refinement.
 
-Physical controls (initial mapping):
+Physical controls:
 
 | Control | Action |
 | --- | --- |
 | Left footswitch | Whole digital effect bypass |
-| Right footswitch | Capture/freeze, then release to listening |
-| HOME | Alternate bypass |
-| FX / AMP / MOD | Select Size / Density / Spray |
-| DLY / REV / CAB | Select Delay / Reverb / Mix |
-| PARA turn | Adjust selected parameter |
-| PARA push | Cycle all nine parameters, including Rate / Scan / Clock |
+| Right footswitch | Toggle freeze/listening |
+| HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
+| FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo / Mix / Size |
+| DLY / REV / CAB | Advanced: Delay / Reverb / Mix. Pedal: Verb / Clock / Spray |
+| PARA turn | Adjust selected parameter in Advanced or Pedal; no change in menus |
+| PARA push | Cycle parameters in Advanced or Pedal; advance the highlighted row in menus |
 | MASTER | Physical output gain, maximum -6 dB |
 
 There are no hold/chord actions yet. DLY/REV/CAB share one ADC ladder: simultaneous

@@ -62,6 +62,22 @@ to `artifacts/target-screen.ppm`. This is host-rendered pixel evidence, not a
 physical LCD capture. The waveform is an incremental per-256-sample peak
 overview; its currently overwritten bin is approximate.
 
+HOME cycles Advanced → Pedal → Switches → DIPs. The Switches page lists the
+front switch positions; the DIPs page shows the Control and Customize banks.
+Press PARA to advance the highlight. Turning PARA and pressing the six
+parameter buttons on either menu page does not edit the sound. The footswitches
+still control whole-effect bypass and capture/freeze. Presets remain Live;
+there are no saved slots or save gestures. Unsupported functions are marked
+unavailable instead of showing a fake on/off position.
+
+Render either menu offline with the same C renderer:
+
+```sh
+make target-demo
+./build/render-target artifacts/target-demo.wav artifacts/target-switches.ppm switches
+./build/render-target artifacts/target-demo.wav artifacts/target-dips.ppm dips
+```
+
 Target frames are scheduled every 120 ms or slower, sent in four-row DMA strips.
 This lower initial animation rate favors deterministic audio/USB servicing.
 Measure CPU/SPI performance before increasing it or adding decorative effects.

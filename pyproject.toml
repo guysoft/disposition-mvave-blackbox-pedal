@@ -1,7 +1,7 @@
 [project]
 name = "disposition-mvave-blackbox-pedal"
 version = "0.1.0a0"
-description = "Standalone ambient pedal and granular display study"
+description = "Standalone ambient micro-looper and granular display study"
 requires-python = ">=3.11"
 dependencies = []
 
