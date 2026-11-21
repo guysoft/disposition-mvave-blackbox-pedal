@@ -20,7 +20,11 @@ int main(void)
     press(&state, DC_LEFT);
     assert(state.params.frozen && state.params.bypass);
     press(&state, DC_HOME);
+    assert(state.view == 1);
+    press(&state, DC_LEFT);
     assert(!state.params.bypass);
+    press(&state, DC_HOME);
+    assert(state.view == 0);
     press(&state, DC_DLY); assert(state.selected == DR_DELAY);
     press(&state, DC_REV); assert(state.selected == DR_REVERB);
     press(&state, DC_FX); assert(state.selected == DR_SIZE);

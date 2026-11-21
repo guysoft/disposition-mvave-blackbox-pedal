@@ -45,11 +45,24 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
     }
     uint16_t pressed = (uint16_t)(s->stable & ~old);
-    static const uint8_t select[6] = {DR_SIZE, DR_DENSITY, DR_SPRAY, DR_DELAY, DR_REVERB, DR_MIX};
-    for (uint32_t k = DC_FX; k <= DC_CAB; k++)
-        if (pressed & (1u << k)) s->selected = select[k - DC_FX];
-    if (pressed & (1u << DC_PUSH)) s->selected = (uint8_t)((s->selected + 1u) % DR_PARAMETERS);
-    if (pressed & ((1u << DC_LEFT) | (1u << DC_HOME))) s->params.bypass ^= 1u;
+    if (pressed & (1u << DC_HOME)) s->view ^= 1u;
+    if (s->view) {
+        static const uint8_t pedal[6] = {DR_DELAY, DR_MIX, DR_SIZE, DR_REVERB, DR_CLOCK, DR_SPRAY};
+        for (uint32_t k = DC_FX; k <= DC_CAB; k++)
+            if (pressed & (1u << k)) s->selected = pedal[k - DC_FX];
+        if (pressed & (1u << DC_PUSH)) {
+            /* Cycle pedal knobs in visual order, wrapping */
+            for (uint32_t i = 0; i < 6; i++) if (pedal[i] == s->selected) {
+                s->selected = pedal[(i + 1u) % 6u]; break;
+            }
+        }
+    } else {
+        static const uint8_t select[6] = {DR_SIZE, DR_DENSITY, DR_SPRAY, DR_DELAY, DR_REVERB, DR_MIX};
+        for (uint32_t k = DC_FX; k <= DC_CAB; k++)
+            if (pressed & (1u << k)) s->selected = select[k - DC_FX];
+        if (pressed & (1u << DC_PUSH)) s->selected = (uint8_t)((s->selected + 1u) % DR_PARAMETERS);
+    }
+    if (pressed & (1u << DC_LEFT)) s->params.bypass ^= 1u;
     if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
     if (encoder) dc_adjust(s, encoder);
     return pressed != 0 || encoder != 0;

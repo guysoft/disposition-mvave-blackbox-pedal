@@ -8,6 +8,7 @@ typedef struct {
     dr_params params;
     uint16_t stable, candidate;
     uint8_t debounce[DC_KEYS], selected;
+    uint8_t view; /* 0=advanced grain view, 1=pedal surface */
 } dc_state;
 void dc_init(dc_state *state, dr_params params);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
