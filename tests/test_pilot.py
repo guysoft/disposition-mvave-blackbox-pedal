@@ -52,9 +52,13 @@ class Peer:
         self.drop_phase = None
         self.master = 0
         self.jedec = pilot.JEDEC
+        self.granular = False
+
+    def port(self, stage):
+        return [NEW if self.granular else OLD, LOADER, NEW][stage]
 
     def input_names(self):
-        key = [OLD, LOADER, NEW][self.stage]
+        key = self.port(self.stage)
         result = ["Other Keyboard:Other Keyboard MIDI 1 20:0", key + " 32:0"]
         if self.stage == 1 and self.duplicate_loader:
             result.append(key + " 33:0")
@@ -65,7 +69,7 @@ class Peer:
 
     def open(self, inp, out):
         assert inp == out
-        assert inp.startswith([OLD, LOADER, NEW][self.stage] + " ")
+        assert inp.startswith(self.port(self.stage) + " ")
         self.opened.append(inp)
         return Link(self)
 
@@ -74,7 +78,7 @@ class Link:
     def __init__(self, peer):
         self.peer, self.queue, self.closed = peer, deque(), False
         self.stage = peer.stage
-        self.name = [OLD, LOADER, NEW][self.stage] + " 32:0"
+        self.name = peer.port(self.stage) + " 32:0"
         self.sent = []
 
     @property
@@ -108,7 +112,8 @@ class Link:
         p = self.peer.pilot
         self.sent.append(message)
         if message == p.ota.HS_QUERY:
-            identity = ["BlackBox_950", "ota-BlackBox_960", "BlackBox_960"][self.stage]
+            identity = ["BlackBox_960" if self.peer.granular else "BlackBox_950",
+                        "ota-BlackBox_960", "BlackBox_960"][self.stage]
             self.queue.append(self.packet(0x11, identity.encode().ljust(27, b"\0")))
         elif message == p.ota.UPGRADE:
             self.peer.upgrades.append(self.stage)
@@ -145,10 +150,11 @@ class Link:
             command = raw[2]
             if command in p.protocol.COMMANDS:
                 if command == p.protocol.SOURCE:
-                    body = bytes.fromhex(self.peer.source_after)
+                    body = bytes.fromhex(self.peer.source_before if self.stage == 0 else self.peer.source_after)
                 elif command == p.protocol.STATUS:
                     self.peer.block += 100
-                    body = struct.pack("<8I", 1, self.peer.after_fault, self.peer.block, 0, 100, 0, 1, 1)
+                    body = struct.pack("<8I", 0x10001 if self.peer.granular else 1,
+                                       self.peer.after_fault, self.peer.block, 0, 100, 0, 1, 1)
                 else:
                     body = struct.pack("<8I", 0, 0, 0, 0, 0, 0, self.peer.master, 0)
                 self.queue.append(self.packet(command, body))
@@ -185,6 +191,27 @@ def test_full_scripted_transfer_and_health(pilot):
     assert result["automatic_flashing_qualified"] is False
     assert sum(event == "flash_begin" for event, _ in events) == 1
     assert all("Other Keyboard" not in name for name in peer.opened)
+
+
+@pytest.mark.parametrize("master", [0, 100])
+def test_granular_handoff_and_master_gate(pilot, master):
+    peer = Peer(pilot)
+    peer.granular, peer.master = True, master
+    updater = pilot.BoundUpdater(peer, clock=peer.clock)
+    package = SimpleNamespace(raw=peer.image, logical=peer.image)
+
+    def run():
+        return pilot.install_granular_from_disposition(
+            updater, package, AFTER, NEW, LOADER, NEW, BEFORE, updater.emit, clock=peer.clock)
+
+    if master:
+        with pytest.raises(ValueError, match="MASTER"):
+            run()
+        assert peer.upgrades == []
+    else:
+        assert run()["mode"] == "granular"
+        assert peer.upgrades == [0, 1]
+        assert peer.opened == [port + " 32:0" for port in (NEW, LOADER, NEW)]
 
 
 def test_source_mismatch_before_upgrade_never_writes(pilot):

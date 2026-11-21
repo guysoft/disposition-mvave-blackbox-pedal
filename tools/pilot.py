@@ -267,14 +267,14 @@ def install_granular_from_disposition(updater, package, source, before_port,
     try:
         before = observe_disposition_before(device, expected_before, emit, clock=clock)
         emit("before_source", source_sha256=expected_before, boots=before.boots, before_mode=before.mode)
+        levels = struct.unpack("<8I", diagnostic(device.link, protocol.LEVELS, clock))
+        if levels[6] > 32:
+            raise ValueError("MASTER is not at the confirmed safe-down position; stop before upgrade")
+        emit("flash_begin", package_sha256=hashlib.sha256(package.raw).hexdigest(),
+             intended_mode="granular")
         updater.start_phase(device, package.logical, ota.FINISH_CHECK, 90)
     finally:
         device.link.close()
-def install_granular_from_passthrough(updater, package, source, before_port,
-                                      loader_port, target_port, expected_before,
-                                      emit, clock=time):
-    return install_granular_from_disposition(updater, package, source, before_port,
-                                             loader_port, target_port, expected_before, emit, clock)
     clock.sleep(0.5)
     loader = updater.wait_exact(loader_port, "ota-BlackBox_960", 30)
     updater.start_phase(loader, package.logical, ota.FINISH_WRITE, 180)
@@ -367,26 +367,7 @@ def run(args, backend):
             (run_dir / "manifest.json").write_bytes((args.package.parent / "manifest.json").read_bytes())
             package = pkg.inspect(raw)
             if report["mode"] == "granular":
-                if args.install_kind != "granular":
-                    raise ValueError("granular package requires --install-kind granular")
-                result = install_granular_from_passthrough(
-                    updater, package, report["source_sha256"],
-                    args.before_port or args.application_port,
-                    args.loader_port, args.target_port,
-                    args.expected_before_source, journal.emit)
-                print(f"[pilot debug] install returned type={type(result).__name__} value={str(result)[:200]}", flush=True)
-                if result is None:
-                    raise RuntimeError("granular install returned None (loader did not appear or health check failed)")
-                (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-                journal.emit("transport_runtime_pass", **result)
-                return
-            result = install_once(updater, package, report["source_sha256"],
-                                  args.application_port, args.loader_port, args.target_port,
-                                  args.expected_before_source, journal.emit)
-            if False:  # keep granular conditional syntactically valid; real branch above returned
-                if args.install_kind != "granular":
-                    raise ValueError("granular package requires --install-kind granular")
-                result = install_granular_from_passthrough(
+                result = install_granular_from_disposition(
                     updater, package, report["source_sha256"],
                     args.before_port or args.application_port,
                     args.loader_port, args.target_port,
@@ -418,8 +399,8 @@ def main():
         child.add_argument("--loader-port", default=LOADER_PORT)
         child.add_argument("--target-port", default=TARGET_PORT)
         child.add_argument("--install-kind", choices=("passthrough", "granular"),
-                             default="passthrough", help="granular requires passthrough as base")
-        child.add_argument("--before-port", help="for granular: passthrough port to verify (defaults to application-port)")
+                             default="passthrough", help="granular requires an existing Disposition build")
+        child.add_argument("--before-port", help="for granular: Disposition port to verify (defaults to application-port)")
         if name == "install":
             child.add_argument("--expected-before-source", required=True)
             child.add_argument("--confirm-package-sha256", required=True)
