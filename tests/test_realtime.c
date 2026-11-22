@@ -181,6 +181,8 @@ static void test_tape(void)
     p.frozen = 0;
     p.tape_clock = 0;
     dr_configure(&engine, p);
+    while (engine.tape_level) dr_audio_sample(&path, &engine, 0, 0, 1);
+    dr_configure(&engine, p);
     assert(engine.valid == 32000 && engine.tape_fresh == 0);
     for (uint32_t i = 0; i < DR_CODEC_RATE; i++) dr_audio_sample(&path, &engine, 0, 0, 1);
     assert(engine.valid == DR_CAPACITY && engine.write == (33000u & DR_MASK) && engine.tape_fresh == 1000);
@@ -304,6 +306,66 @@ static void test_shared_grains(void)
     assert(!engine.valid && !engine.tape_fresh);
 }
 
+static void test_capture_switch(void)
+{
+    for (uint32_t shared = 0; shared <= 1; shared++) {
+        uint32_t clocks = shared ? DR_TAPE_CLOCKS : 3;
+        for (uint32_t clock = 0; clock < clocks; clock++) {
+            dr_init(&engine);
+            dr_audio path = {0};
+            dr_params p = engine.params;
+            p.shared_clock = (uint8_t)shared;
+            p.tape_clock = shared ? (uint8_t)clock : DR_TAPE_CLOCK_DEFAULT;
+            p.clock_milli = shared ? 1000 : 500 << clock;
+            p.loop_mode = DR_LOOP_TAPE;
+            p.mix = 32767;
+            p.delay = p.reverb = 0;
+            dr_configure(&engine, p);
+            for (uint32_t i = 0; i < DR_CODEC_RATE / 4u; i++)
+                assert(!dr_audio_sample(&path, &engine, 4096000, 16384, 1));
+            assert(engine.valid);
+            uint32_t write = engine.write;
+            int32_t previous = 0;
+            for (uint32_t edge = 0; edge < 4u; edge++) {
+                p.frozen = !(edge & 1u);
+                dr_configure(&engine, p);
+                /* Reverse a partially completed ramp, then hold and release. */
+                uint32_t frames = edge < 2u ? 96u : 256u;
+                for (uint32_t i = 0; i < frames; i++) {
+                    dr_configure(&engine, p); /* same request across audio blocks */
+                    int32_t out = dr_audio_sample(&path, &engine, 0, 16384, 1);
+                    int32_t delta = out - previous;
+                    assert(delta >= -8192 && delta <= 8192);
+                    previous = out;
+                    if (p.frozen || engine.tape_level) assert(engine.write == write);
+                }
+                if (edge == 2u) assert(previous > 2000000);
+            }
+            assert(!previous && !engine.tape_level);
+            dr_configure(&engine, p);
+            assert(!engine.params.frozen);
+        }
+    }
+
+    /* A live Grains capture should not flatten the waveform on either edge. */
+    dr_init(&engine);
+    dr_audio path = {0};
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    p.mix = 0;
+    p.delay = p.reverb = 0;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < 2048; i++) {
+        if (i == 1024 || i == 1536) {
+            p.frozen ^= 1u;
+            dr_configure(&engine, p);
+        }
+        int32_t input = i & 1u ? 1048576 : -1048576;
+        assert(dr_audio_sample(&path, &engine, input, 16384, 1) ==
+               dr_gain24(input / 32768 * 32767, 16384));
+    }
+}
+
 int main(void)
 {
     assert(dr_rj24(0x00800000u) == -8388608);
@@ -373,6 +435,8 @@ int main(void)
     test_tape();
     test_shared_clock();
     test_shared_grains();
+    test_capture_switch();
+    puts("Capture switch: bounded Tape edges, rapid reversals, dry continuity PASS");
     puts("Shared CLOCK: live grains, frozen retime, clean refill, in-flight echo, Slip history PASS");
     puts("Tape: 11 capture rates, frozen pitch and period, reverse, refill, bypass PASS");
     puts("Slip: forward/reverse, semitone rate, ring wrap, overlap, mode isolation PASS");

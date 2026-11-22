@@ -17,7 +17,8 @@ int32_t dr_rj24(uint32_t word)
     return value & 0x800000u ? (int32_t)value - 0x1000000 : (int32_t)value;
 }
 
-#define DR_FADE_SAMPLES (DR_RATE * 80u / 1000u)
+#define DR_TAPE_RAMP 256u /* ~5.8 ms at codec rate */
+#define DR_GRAIN_RAMP (DR_TAPE_RAMP / 2u) /* legacy half-rate wet engine */
 #define DR_TAP_FADE (DR_RATE * 20u / 1000u)
 #define DR_SLIP_FADE 48u
 const uint16_t dr_tape_rates[DR_TAPE_CLOCKS] = {
@@ -103,6 +104,10 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.clock_milli = p.clock_milli < 750 ? 500 : p.clock_milli > 1500 ? 2000 : 1000;
     p.frozen = p.frozen != 0;
     p.bypass = p.bypass != 0;
+    engine->tape_rising = p.frozen;
+    /* Keep PCM frozen until the last release-ramp sample has played. */
+    if (engine->params.loop_mode == DR_LOOP_TAPE && engine->tape_level)
+        p.frozen = 1;
     if (p.loop_mode >= DR_LOOP_MODES) p.loop_mode = DR_LOOP_GRAINS;
     p.shared_clock = p.shared_clock != 0;
     if (engine->params.frozen || p.frozen) {
@@ -117,8 +122,7 @@ void dr_configure(dr_engine *engine, dr_params p)
     if (clock_path_changed) {
         engine->space_age = 0;
         engine->birth_phase = (p.shared_clock ? dr_tape_rates[p.tape_clock] : DR_RATE) * 1000u;
-        engine->last_out = 0;
-        engine->fade_remain = 0;
+        engine->grain_level = 0;
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
     }
     if (p.wet_mode >= DR_WET_MODES) p.wet_mode = DR_WET_BASELINE;
@@ -136,12 +140,6 @@ void dr_configure(dr_engine *engine, dr_params p)
             engine->delay_length = engine->delay_target;
             engine->delay_fade = engine->delay_filled = engine->wet_delay_write = 0;
         }
-    }
-    if (p.frozen != engine->params.frozen) {
-        engine->prev_frozen = engine->params.frozen;
-        engine->fade_total = p.shared_clock ? dr_tape_rates[p.tape_clock] * 80u / 1000u : DR_FADE_SAMPLES;
-        engine->fade_remain = engine->fade_total;
-        engine->fade_anchor = engine->last_out;
     }
     int32_t old_clock = engine->params.clock_milli;
     if (!p.shared_clock && old_clock > 0 && p.clock_milli != old_clock) {
@@ -369,21 +367,19 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int32_t scan = engine->params.scan_milli * 65536 / 1000;
     scan = scan / 1000 * scale + scan % 1000 * scale / 1000;
     engine->source_phase = (engine->source_phase + (uint32_t)scan) & DR_PHASE_MASK;
-    if (!shared && separate_wet && !engine->params.frozen) wet = 0;
+    if (!shared && separate_wet && !tape) {
+        if (engine->params.frozen) {
+            if (engine->grain_level < DR_GRAIN_RAMP) engine->grain_level++;
+        } else if (engine->grain_level) engine->grain_level--;
+        wet = wet * (int32_t)engine->grain_level / (int32_t)DR_GRAIN_RAMP;
+    }
     /* Average is bounded by a full-scale grain sample. Sum in sample units
      * for the separate wet path so neither Q15 product sum can overflow. */
     int32_t mixed = (dry + wet / 8 * engine->params.mix) / 32768;
     int32_t effected = separate_wet ? mixed + live_wet * engine->params.mix / 32768 :
                                      dr_space(engine, mixed);
-    int16_t out = shared ? dr_sat(effected - dry / 32768) :
-                  engine->params.bypass ? input : dr_sat(effected);
-    if (engine->fade_remain) {
-        out = (int16_t)(((int32_t)engine->fade_anchor * (int32_t)engine->fade_remain +
-                         (int32_t)out * (engine->fade_total - engine->fade_remain)) / engine->fade_total);
-        engine->fade_remain--;
-    }
-    engine->last_out = out;
-    return out;
+    return shared ? dr_sat(effected - dry / 32768) :
+           engine->params.bypass ? input : dr_sat(effected);
 }
 
 int32_t dr_gain24(int32_t sample, uint32_t gain)
@@ -411,6 +407,13 @@ static int dr_clock_input(uint32_t *phase, int32_t *sum, uint32_t rate, int16_t 
 static int32_t dr_tape_play(dr_engine *e)
 {
     if (!e->tape_span) return 0;
+    if (e->tape_rising) {
+        if (e->tape_level < DR_TAPE_RAMP) e->tape_level++;
+    } else if (e->tape_level) {
+        e->tape_level--;
+    } else {
+        return 0;
+    }
     uint32_t oldest = (e->write - e->valid) & DR_MASK;
     uint32_t index = e->tape_phase / DR_CODEC_RATE;
     uint32_t frac = e->tape_phase - index * DR_CODEC_RATE;
@@ -423,7 +426,8 @@ static int32_t dr_tape_play(dr_engine *e)
         if (phase < 0) phase += (int32_t)e->tape_span;
     }
     e->tape_phase = (uint32_t)phase;
-    return a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
+    int32_t sample = a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
+    return sample * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
 }
 
 int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,

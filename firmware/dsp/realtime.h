@@ -51,8 +51,8 @@ typedef struct {
     uint32_t slip_write, slip_filled, slip_next;
     dr_grain slip_voices[2];
     int32_t comb_damp[4];
-    uint32_t prev_frozen, fade_remain, fade_total;
-    int16_t fade_anchor, last_out;
+    uint16_t tape_level, grain_level;
+    uint8_t tape_rising;
     uint32_t tape_tick, tape_fresh, tape_phase, tape_span;
     int32_t tape_sum, tape_step;
     uint8_t tape_capture_clock, tape_mixed, reset_clock_input;
