@@ -1,5 +1,19 @@
 # Progress
 
+## Tape CLOCK — offline validated
+
+- Added Tape under Loop Mode with eleven capture rates and up to 32.77 s
+  of dry mono history. Changing CLOCK while frozen retimes the existing
+  capture. The independent Tape speed sets direction and ½×–4× playback.
+- Host fixtures verified all eleven write rates, 440 Hz → 220 Hz at half
+  clock with the same capture bytes and double the period, return to the
+  original rate, reverse, and mixed-rate refill. Tests and sanitizers passed;
+  existing Grains/Baseline, Delay and Slip renders remained byte-identical.
+- Both V17 packages passed offline validation at source `8cdacaf56f3d4ace…`.
+  Read-only preflight identified the healthy installed Slip build `f931830a…`.
+  Tape CLOCK was not flashed. The existing wet effects do not follow Tape
+  CLOCK yet; wet capture, overdub, Smooth, Half and Sync are deferred.
+
 ## Slip mode — offline validated
 
 - Added a selectable Slip wet mode. TIME sets the sampling window; MODIFY

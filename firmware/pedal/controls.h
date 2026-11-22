@@ -6,13 +6,14 @@ enum { DC_HOME, DC_FX, DC_AMP, DC_MOD, DC_DLY, DC_REV, DC_CAB,
        DC_LEFT, DC_RIGHT, DC_PUSH, DC_KEYS };
 enum { DC_ADVANCED_VIEW, DC_PEDAL_VIEW, DC_SWITCHES_VIEW, DC_DIPS_VIEW, DC_VIEWS };
 enum { DC_SWITCH_ROWS = 4, DC_DIP_BANK_SIZE = 8, DC_DIP_ROWS = 2 * DC_DIP_BANK_SIZE };
-enum { DC_WET_ROW = 0 };
+enum { DC_WET_ROW = 0, DC_LOOP_ROW = 2 };
 typedef struct {
     dr_params params;
     uint16_t stable, candidate;
     uint8_t debounce[DC_KEYS], selected;
     uint8_t view, switch_row, dip_row, passthrough;
     uint8_t wet_picker, wet_choice;
+    uint8_t loop_picker, loop_choice;
 } dc_state;
 void dc_init(dc_state *state, dr_params params);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
@@ -20,4 +21,6 @@ uint32_t dc_parameter(const dr_params *params, uint32_t slot);
 const char *dc_name(uint32_t parameter);
 const char *dc_help(uint32_t parameter);
 void dc_value(char out[24], const dr_params *params, uint32_t parameter);
+void dc_tape_window(char out[24], uint32_t samples, uint32_t clock);
+void dc_tape_ratio(char out[24], uint32_t clock, uint32_t captured);
 #endif

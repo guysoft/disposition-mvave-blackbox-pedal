@@ -103,6 +103,22 @@ The looper records the dry/Slip mix while listening, and Slip keeps sampling
 live input even when the separate grain buffer is frozen.
 Independent wet bypass, routing and standalone Reverb remain unavailable.
 
+In **Switches → Loop Mode**, choose Tape while listening to start a fresh
+dry capture; choose Grains to return to the original engine. Loop mode changes
+are locked while frozen. Tape CLOCK uses 2k/3k/4k/6k/8k/12k/16k/24k/32k/48k/64k
+labels, with actual recording rates of 1–32 kHz. Full windows range from
+32.77 s to 1.02 s at the extremes. Pedal **REV** selects CLOCK, **MOD** selects
+LENGTH, and **CAB** selects forward/reverse SPEED (½×, 1×, 2×, or 4×).
+Turn PARA to edit. The right footswitch holds or releases the capture.
+
+While listening, a CLOCK change leaves existing samples in place until the new
+rate overwrites them; the display shows REFILLING and the target full window.
+Capturing during refill can preserve mixed-rate material. The frozen playback
+clock reinterprets stored samples without rewriting them or moving the cursor.
+Advanced displays the clock ratio relative to capture, independently of the
+Tape SPEED multiplier. The current milestone captures dry input and does not
+yet retime Delay, Slip, or reverb with Tape CLOCK.
+
 High density/size may exhaust eight slots: new births are skipped, counted and
 shown as GRAIN LIMIT. There is no dynamic allocation or unbounded voice growth.
 Interpolation/pitch aliases, parameter/clock transitions, reverb coloration,

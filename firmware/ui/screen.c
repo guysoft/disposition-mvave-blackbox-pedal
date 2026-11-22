@@ -56,7 +56,13 @@ void ds_snapshot(ds_view *view, const dr_engine *engine)
     view->params = engine->params;
     view->valid = engine->valid;
     view->write = engine->write;
-    view->source = engine->valid ? (engine->source_phase >> 16) % engine->valid : 0;
+    if (engine->params.loop_mode == DR_LOOP_TAPE)
+        view->source = (engine->write - engine->valid + engine->tape_phase / DR_CODEC_RATE) & DR_MASK;
+    else
+        view->source = engine->valid ? (engine->source_phase >> 16) % engine->valid : 0;
+    view->tape_fresh = engine->tape_fresh;
+    view->tape_capture_clock = engine->tape_capture_clock;
+    view->tape_mixed = engine->tape_mixed;
     view->rejected = engine->rejected;
     for (uint32_t k = 0; k < DR_GRAINS; k++) view->grains[k] = engine->grains[k];
     for (uint32_t k = 0; k < DR_WAVE; k++) view->peaks[k] = engine->peaks[k];
@@ -71,8 +77,9 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     ds_text(pixels, 154, 10, passthrough ? "PASSTHRU" : v->params.frozen ? "FROZEN" : "LISTENING", 1, violet);
     ds_rect(pixels, 10, 25, 220, 1, dim);
     int source = 12 + (int)(v->source * 216u / DR_CAPACITY);
+    int tape = v->params.loop_mode == DR_LOOP_TAPE;
     int spread = (int)((uint32_t)v->params.spray_ms * DR_RATE / 1000u * 216u / DR_CAPACITY);
-    for (int x = 12; x < 228; x++) {
+    for (int x = 12; !tape && x < 228; x++) {
         int distance = x - source;
         if (distance < 0) distance = -distance;
         if (distance > 108) distance = 216 - distance;
@@ -80,6 +87,7 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     }
     ds_rect(pixels, 12, 115, 216, 1, dim);
     for (uint32_t k = 0; k < DR_WAVE; k++) {
+        if (tape && k * 256u >= v->valid) break;
         int x = 12 + (int)(k * 216u / DR_WAVE);
         int height = (int)((uint32_t)v->peaks[k] * 30u / 32768u);
         ds_rect(pixels, x, 115 - height, 1, height * 2 + 1, dim);
@@ -106,13 +114,25 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
         }
         ds_rect(pixels, x, 109, 1, 13, color);
     }
-    ds_rect(pixels, source, 37, 1, 115, violet);
+    if (!tape || (v->params.frozen && v->valid)) ds_rect(pixels, source, 37, 1, 115, violet);
     if (!v->params.frozen && !passthrough)
         ds_rect(pixels, 12 + (int)(v->write * 216u / DR_CAPACITY), 104, 1, 25, amber);
     char value[24], number[2] = {(char)('0' + count), 0};
-    ds_text(pixels, 12, 156, number, 1, mint);
-    ds_text(pixels, 24, 156, "GRAINS", 1, mint);
-    ds_text(pixels, 142, 156, "1.49S MEMORY", 1, dim);
+    if (tape) {
+        ds_text(pixels, 12, 156, v->params.frozen ?
+                (v->tape_mixed ? "TAPE / MIXED" : "TAPE / CAPTURE") :
+                (v->tape_fresh < DR_CAPACITY ? "TAPE / REFILLING" : "TAPE / WINDOW"), 1, mint);
+        if (!v->params.frozen || v->valid) {
+            if (v->params.frozen)
+                dc_tape_ratio(value, v->params.tape_clock, v->tape_capture_clock);
+            else dc_tape_window(value, DR_CAPACITY, v->params.tape_clock);
+            ds_text(pixels, 168, 156, value, 1, dim);
+        }
+    } else {
+        ds_text(pixels, 12, 156, number, 1, mint);
+        ds_text(pixels, 24, 156, "GRAINS", 1, mint);
+        ds_text(pixels, 142, 156, "1.49S MEMORY", 1, dim);
+    }
     ds_rect(pixels, 12, 171, 216, 1, dim);
     selected = dc_parameter(&v->params, selected);
     ds_text(pixels, 12, 179, dc_name(selected), 1, violet);

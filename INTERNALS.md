@@ -11,7 +11,7 @@ sequencer, Android emulator, BLE stack or settings persistence are included.
 Startup holds CPU2, establishes SRAM/load sections and vectors, starts USB
 before LCD/audio, reads MASTER and flash ID, then starts TIMER5/ALNK.
 
-`firmware/dsp/realtime.c` owns 197,240 bytes on the host: capture, fixed grain
+`firmware/dsp/realtime.c` owns 197,272 bytes on the host: capture, fixed grain
 slots, delay/comb memory, incremental peaks and state. Codec-rate conversion and
 24-bit-safe gain live in the same tested portable module. Target `.pool` includes
 this engine and a 115,200-byte LCD framebuffer. General SRAM/pool budgets remain
@@ -42,6 +42,13 @@ voice reads a complete recent window and latches its rate and duration.
 Size and pitch changes affect future voices. The overlap crossfades snippet
 seams, and mode entry invalidates history in constant time. The routing
 switch and independent channel bypass are not implemented.
+
+Tape shares the volatile capture ring with Grains. At the codec rate, a
+fractional phase accumulator writes a box-averaged PCM sample at each recording
+tick; frozen playback advances a separate fractional read phase over the
+selected chronological region. A mode change starts a new history only while
+listening. Tape does not alter the legacy half-rate wet engine or the dry bypass,
+and needs no additional sample allocation.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

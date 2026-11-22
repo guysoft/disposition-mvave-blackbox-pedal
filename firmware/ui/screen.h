@@ -7,6 +7,8 @@ typedef struct {
     dr_grain grains[DR_GRAINS];
     uint16_t peaks[DR_WAVE];
     uint32_t valid, write, source, rejected;
+    uint32_t tape_fresh;
+    uint8_t tape_capture_clock, tape_mixed;
     uint32_t blocks, max_us, late, fault, input_peak, output_peak, lcd_timeouts;
 } ds_view;
 /* RGB565 framebuffer in LCD wire byte order. Caller owns 240*240 pixels. */
