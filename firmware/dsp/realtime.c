@@ -35,27 +35,42 @@ static int32_t dr_effect_scale(const dr_params *p)
     return p->shared_clock ? 1000 : p->clock_milli;
 }
 
+static void dr_reset_capture(dr_engine *e, uint32_t birth_limit)
+{
+    e->valid = e->write = e->tape_fresh = e->tape_tick = e->tape_span = 0;
+    e->tape_sum = 0;
+    e->birth_phase = birth_limit;
+    for (uint32_t i = 0; i < DR_GRAINS; i++) e->grains[i].duration = 0;
+}
+
 static void dr_tape_configure(dr_engine *e, const dr_params *p)
 {
     const dr_params *old = &e->params;
+    uint32_t rate = dr_tape_rates[p->tape_clock];
     if (old->shared_clock != p->shared_clock ||
         (old->loop_mode != p->loop_mode && !p->shared_clock)) {
         /* Do not reinterpret a legacy history as shared-clock PCM. */
-        e->valid = e->write = e->tape_fresh = e->tape_tick = e->tape_span = 0;
-        e->tape_sum = 0;
-        for (uint32_t i = 0; i < DR_GRAINS; i++) e->grains[i].duration = 0;
+        dr_reset_capture(e, p->shared_clock ? rate * 1000u : e->birth_phase);
     }
     if (p->loop_mode != DR_LOOP_TAPE && !p->shared_clock) return;
-    if (!p->frozen && old->tape_clock != p->tape_clock) {
+    if (!p->frozen && p->shared_clock &&
+        (old->tape_clock != p->tape_clock ||
+         (old->frozen && e->tape_capture_clock != p->tape_clock))) {
+        dr_reset_capture(e, rate * 1000u);
+        e->reset_clock_input = 1;
+    } else if (!p->frozen && !p->shared_clock && old->tape_clock != p->tape_clock) {
         e->tape_fresh = e->tape_tick = 0;
         e->tape_sum = 0;
     }
+    if (p->shared_clock && p->frozen && old->tape_clock != p->tape_clock)
+        e->birth_phase = e->birth_phase / dr_tape_rates[old->tape_clock] * rate;
     if (p->frozen && e->valid) {
         uint32_t length = (e->valid * p->tape_length + 99u) / 100u;
         uint32_t span = length * DR_CODEC_RATE;
         if (!old->frozen) {
-            e->tape_capture_clock = p->tape_clock;
-            e->tape_mixed = old->tape_clock != p->tape_clock || e->tape_fresh < e->valid;
+            e->tape_capture_clock = p->shared_clock ? old->tape_clock : p->tape_clock;
+            e->tape_mixed = !p->shared_clock &&
+                (old->tape_clock != p->tape_clock || e->tape_fresh < e->valid);
             e->tape_phase = p->tape_speed < 4u ? span - DR_CODEC_RATE : 0u;
             e->tape_tick = 0;
             e->tape_sum = 0;
@@ -70,7 +85,7 @@ static void dr_tape_configure(dr_engine *e, const dr_params *p)
             e->tape_sum = 0;
         }
     }
-    e->tape_step = (int32_t)dr_tape_rates[p->tape_clock] * dr_tape_speeds[p->tape_speed] / 2;
+    e->tape_step = (int32_t)rate * dr_tape_speeds[p->tape_speed] / 2;
 }
 /* At the longest size and slowest Clock, a 1x reverse head ages by two windows. */
 _Static_assert(2u * DR_SLIP_MAX_MS * DR_RATE / 500u < DR_CAPACITY, "Slip history must hold a full reverse read");
@@ -101,7 +116,7 @@ void dr_configure(dr_engine *engine, dr_params p)
     int clock_path_changed = p.shared_clock != engine->params.shared_clock;
     if (clock_path_changed) {
         engine->space_age = 0;
-        engine->birth_phase = dr_reference_rate(&p) * 1000u;
+        engine->birth_phase = (p.shared_clock ? dr_tape_rates[p.tape_clock] : DR_RATE) * 1000u;
         engine->last_out = 0;
         engine->fade_remain = 0;
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
@@ -170,7 +185,8 @@ uint32_t dr_envelope(const dr_grain *grain)
 static void dr_birth(dr_engine *engine)
 {
     int32_t scale = dr_effect_scale(&engine->params);
-    int32_t reference = (int32_t)dr_reference_rate(&engine->params);
+    int32_t reference = engine->params.shared_clock ?
+        dr_tape_rates[engine->params.tape_clock] : (int32_t)DR_RATE;
     for (uint32_t i = 0; i < DR_GRAINS; i++) {
         dr_grain *g = &engine->grains[i];
         if (g->age < g->duration) continue;
@@ -315,14 +331,14 @@ int16_t dr_process(dr_engine *engine, int16_t input)
                        mode == DR_WET_DELAY ? dr_delay_echo(engine, input) : 0;
     int32_t dry = (int32_t)input * (32767 - engine->params.mix);
     int tape = engine->params.loop_mode == DR_LOOP_TAPE;
-    if (!shared && !tape && !engine->params.frozen) {
-        int16_t captured = separate_wet && !engine->params.bypass ?
+    if ((shared || !tape) && !engine->params.frozen) {
+        int16_t captured = !shared && separate_wet && !engine->params.bypass ?
             dr_sat((dry + live_wet * engine->params.mix) / 32768) : input;
         dr_capture(engine, captured);
     }
     int32_t scale = dr_effect_scale(&engine->params);
-    uint32_t birth_limit = dr_reference_rate(&engine->params) * 1000u;
-    if (!tape && engine->valid && (!shared || engine->params.frozen)) {
+    uint32_t birth_limit = (shared ? dr_tape_rates[engine->params.tape_clock] : DR_RATE) * 1000u;
+    if (!tape && engine->valid) {
         engine->birth_phase += (uint32_t)(engine->params.density * scale);
         if (engine->birth_phase >= birth_limit) {
             engine->birth_phase -= birth_limit;
@@ -353,14 +369,12 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int32_t scan = engine->params.scan_milli * 65536 / 1000;
     scan = scan / 1000 * scale + scan % 1000 * scale / 1000;
     engine->source_phase = (engine->source_phase + (uint32_t)scan) & DR_PHASE_MASK;
-    if ((shared || separate_wet) && !engine->params.frozen) wet = 0;
+    if (!shared && separate_wet && !engine->params.frozen) wet = 0;
     /* Average is bounded by a full-scale grain sample. Sum in sample units
      * for the separate wet path so neither Q15 product sum can overflow. */
     int32_t mixed = (dry + wet / 8 * engine->params.mix) / 32768;
     int32_t effected = separate_wet ? mixed + live_wet * engine->params.mix / 32768 :
                                      dr_space(engine, mixed);
-    if (shared && !engine->params.frozen)
-        dr_capture(engine, engine->params.bypass ? input : dr_sat(effected));
     int16_t out = shared ? dr_sat(effected - dry / 32768) :
                   engine->params.bypass ? input : dr_sat(effected);
     if (engine->fade_remain) {
@@ -424,6 +438,11 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
         if (audio->shared) {
             int16_t sample;
             uint32_t rate = dr_tape_rates[engine->params.tape_clock];
+            if (engine->reset_clock_input) {
+                audio->shared_phase = 0;
+                audio->shared_sum = 0;
+                engine->reset_clock_input = 0;
+            }
             if (dr_clock_input(&audio->shared_phase, &audio->shared_sum, rate,
                                (int16_t)(input / 256), &sample)) {
                 audio->previous = audio->current;

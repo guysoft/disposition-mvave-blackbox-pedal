@@ -211,26 +211,28 @@ static void test_shared_clock(void)
     dr_audio path = {0};
     dr_params p = engine.params;
     p.shared_clock = 1;
+    p.loop_mode = DR_LOOP_TAPE;
     p.mix = 32767;
     p.wet_mode = DR_WET_DELAY;
     p.feedback = 0;
     p.delay_ms = 100;
     dr_configure(&engine, p);
     while (!engine.delay_filled) dr_audio_sample(&path, &engine, 4096000, 16384, 1);
-    assert(engine.delay_length == 1600 && engine.memory[0] == 0);
+    assert(engine.delay_length == 1600 && engine.memory[0] > 0);
     p.tape_clock = 6; /* 32K → 16K after the impulse is already in the line. */
     dr_configure(&engine, p);
     assert(engine.delay_target == 1600 && engine.delay_filled == 1 && !engine.delay_fade);
+    assert(engine.valid == 0 && engine.write == 0);
     uint32_t frames = 0;
     while (frames < DR_CODEC_RATE && !dr_audio_sample(&path, &engine, 0, 16384, 1)) frames++;
     assert(frames > DR_CODEC_RATE * 199u / 1000u && frames < DR_CODEC_RATE * 201u / 1000u);
-    assert(engine.memory[1600] > 0);
+    assert(engine.memory[0] == 0 && engine.memory[engine.valid - 1u] == 0);
     p.delay_ms = 120;
     dr_configure(&engine, p);
     assert(engine.delay_target == 1920 && engine.delay_length == 1600);
     while (!engine.delay_fade) dr_audio_sample(&path, &engine, 0, 16384, 1);
     uint32_t before = engine.valid;
-    p.loop_mode = DR_LOOP_TAPE;
+    p.loop_mode = DR_LOOP_GRAINS;
     dr_configure(&engine, p);
     assert(engine.valid == before); /* shared PCM works in either loop engine */
     p.frozen = 1;
@@ -251,6 +253,55 @@ static void test_shared_clock(void)
     assert(engine.slip_filled == before);
     for (uint32_t i = 0; i < DR_CODEC_RATE; i++) dr_audio_sample(&path, &engine, 0, 0, 1);
     assert(engine.slip_filled == before + 8000);
+}
+
+static void test_shared_grains(void)
+{
+    for (uint32_t clock = 0; clock < DR_TAPE_CLOCKS; clock++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.mix = 32767; p.delay = p.reverb = 0;
+        p.density = 4;
+        p.tape_clock = (uint8_t)clock;
+        dr_configure(&engine, p);
+        int heard = 0;
+        for (uint32_t i = 0; i < DR_CODEC_RATE; i++)
+            heard |= dr_audio_sample(&path, &engine, 8000 * 256, 16384, 1) != 0;
+        /* One immediate grain, then four scheduled births including t=1 s. */
+        assert(heard && engine.serial == 5 && engine.valid == dr_tape_rates[clock]);
+        assert(engine.grains[0].duration == p.size_ms * dr_tape_rates[clock] / 1000u);
+        assert(engine.memory[0] == 8000 && engine.memory[engine.valid - 1u] == 8000);
+    }
+
+    /* A sounding grain keeps its sample step. At half clock it advances
+     * half as far per second, without touching any of the captured PCM. */
+    dr_init(&engine);
+    dr_audio path = {0};
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    p.tape_clock = 10;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < DR_CODEC_RATE; i++) dr_audio_sample(&path, &engine, 100000, 0, 1);
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    memcpy(same.memory, engine.memory, sizeof(engine.memory));
+    engine.grains[0] = (dr_grain){.duration = 10000, .step = 65536};
+    for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
+        dr_audio_sample(&path, &engine, 0, 0, 1);
+    uint32_t fast = engine.grains[0].age;
+    p.tape_clock = 8;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
+        dr_audio_sample(&path, &engine, 0, 0, 1);
+    uint32_t slow = engine.grains[0].age - fast;
+    assert(fast >= 3199 && fast <= 3200 && slow >= 1599 && slow <= 1600);
+    assert(engine.grains[0].phase == (fast + slow) * 65536u);
+    assert(!memcmp(engine.memory, same.memory, sizeof(engine.memory)));
+    p.frozen = 0;
+    dr_configure(&engine, p);
+    assert(!engine.valid && !engine.tape_fresh);
 }
 
 int main(void)
@@ -321,7 +372,8 @@ int main(void)
     test_slip();
     test_tape();
     test_shared_clock();
-    puts("Shared CLOCK: all rates, dry bypass, in-flight echo, wet capture, Slip history PASS");
+    test_shared_grains();
+    puts("Shared CLOCK: live grains, frozen retime, clean refill, in-flight echo, Slip history PASS");
     puts("Tape: 11 capture rates, frozen pitch and period, reverse, refill, bypass PASS");
     puts("Slip: forward/reverse, semitone rate, ring wrap, overlap, mode isolation PASS");
     puts("Delay: impulse timing, feedback, fixed-tap transitions, capture, bypass PASS");

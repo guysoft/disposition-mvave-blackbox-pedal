@@ -165,8 +165,8 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
     dc_value(val, &view->params, selected);
     pv_text(pixels, 8, 148, dc_name(selected), 1, col_vio);
     pv_text(pixels, 84, 146, val, 2, col_ink);
-    if (view->params.bypass || view->params.frozen) pv_text(pixels, 8, 166, dc_help(selected), 1, col_dim);
-    else pv_text(pixels, 8, 166, dc_help(selected), 1, col_ink);
+    pv_text(pixels, 8, 166, dc_help(&view->params, selected), 1,
+            view->params.bypass || view->params.frozen ? col_dim : col_ink);
 
     const char *left = view->params.bypass ? "BYPASS" : "ACTIVE";
     const char *right = view->params.frozen ? "HOLD" : "CAPTURE";

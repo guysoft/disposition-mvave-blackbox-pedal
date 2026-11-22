@@ -55,7 +55,7 @@ typedef struct {
     int16_t fade_anchor, last_out;
     uint32_t tape_tick, tape_fresh, tape_phase, tape_span;
     int32_t tape_sum, tape_step;
-    uint8_t tape_capture_clock, tape_mixed;
+    uint8_t tape_capture_clock, tape_mixed, reset_clock_input;
 } dr_engine;
 
 void dr_init(dr_engine *engine);

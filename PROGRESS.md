@@ -1,6 +1,20 @@
 # Progress
 
-## Shared CLOCK — offline validated
+## Shared CLOCK capture correction — installed on V17
+
+- Shared Grains plays while listening again. Both shared loop modes capture
+  dry input. Changing CLOCK while listening starts a fresh capture; changing
+  it while frozen retimes the existing audio without rewriting PCM.
+- Host tests covered all 11 rates, live grain output and timing, frozen
+  retiming, fresh capture and an echo in flight. Sanitizers and both offline
+  V17 validators passed. Legacy fixture WAVs were byte-identical.
+- The supervised update verified source `32f9a90921a97ccf…` and passed the
+  10-second startup check with no faults, late blocks or LCD timeouts.
+  Maximum block time was 476 µs. Physical listening and top-rate stress
+  tests remain outstanding. Evidence:
+  `artifacts/runs/clock-refill-install-20261122-212612/`.
+
+## Shared CLOCK — installed on V17
 
 - Shared is the granular boot default. Its eleven steps drive Grains, Tape,
   the Baseline wet path, Delay, and Slip. Both loop modes share captured PCM;
@@ -9,9 +23,13 @@
   CLOCK changes. ASan/UBSan and both V17 offline validators passed at source
   `bdcb9b3860faf314…`. Legacy Baseline, Delay, and Slip fixture WAVs match the
   previous build byte for byte.
-- Read-only preflight matched the installed Tape build `8cdacaf56f3d4ace…`.
-  Shared CLOCK has not been flashed; hardware timing at the new top setting
-  still needs to be measured.
+- The supervised update from Tape `8cdacaf56f3d4ace…` completed both phases
+  and read back the expected Shared CLOCK source. The 10-second health
+  check at startup showed zero faults, late blocks and LCD timeouts;
+  maximum audio block was 332 µs. Evidence:
+  `artifacts/runs/shared-clock-install-20261122-143236/`.
+- Audible behavior and hardware timing at the top CLOCK setting still need
+  to be checked.
 
 ## Tape CLOCK — installed on V17
 

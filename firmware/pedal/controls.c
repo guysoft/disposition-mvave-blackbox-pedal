@@ -156,8 +156,10 @@ const char *dc_name(uint32_t parameter)
     return parameter < sizeof(names) / sizeof(names[0]) ? names[parameter] : "?";
 }
 
-const char *dc_help(uint32_t parameter)
+const char *dc_help(const dr_params *params, uint32_t parameter)
 {
+    if (parameter == DR_CLOCK && params->shared_clock)
+        return params->frozen ? "RETIME CAPTURE AND WET FX" : "NEW RATE STARTS NEW CAPTURE";
     static const char *const help[] = {
         "LENGTH OF EACH FRAGMENT", "NEW FRAGMENTS PER SECOND",
         "SCATTER SOURCE POSITIONS", "GRAIN SPEED AND PITCH",

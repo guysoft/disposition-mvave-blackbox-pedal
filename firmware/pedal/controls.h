@@ -20,7 +20,7 @@ void dc_init(dc_state *state, dr_params params);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
 uint32_t dc_parameter(const dr_params *params, uint32_t slot);
 const char *dc_name(uint32_t parameter);
-const char *dc_help(uint32_t parameter);
+const char *dc_help(const dr_params *params, uint32_t parameter);
 void dc_value(char out[24], const dr_params *params, uint32_t parameter);
 void dc_tape_window(char out[24], uint32_t samples, uint32_t clock);
 void dc_tape_ratio(char out[24], uint32_t clock, uint32_t captured);

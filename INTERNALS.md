@@ -52,7 +52,11 @@ in Legacy. Shared CLOCK advances the wet engine and capture on one fractional
 tick and interpolates its wet return back to codec rate. Fixed wet tap lengths
 preserve histories across live clock edits. Shared Grains and Tape can switch
 while listening without discarding PCM; switching to or from Legacy invalidates
-the incompatible history. Neither path adds a sample allocation.
+the incompatible history. In Shared, a live rate edit also invalidates the
+capture and resets the input accumulator, without clearing wet history.
+The shared capture is dry; live grains run before the wet mix. Grain birth
+spacing and new grain lengths use the current tick rate. Neither path adds
+a sample allocation.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

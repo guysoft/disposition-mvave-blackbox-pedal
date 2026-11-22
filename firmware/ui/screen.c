@@ -148,7 +148,7 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     ds_text(pixels, 12, 179, dc_name(selected), 1, violet);
     dc_value(value, &v->params, selected);
     ds_text(pixels, 96, 176, value, 2, ink);
-    ds_text(pixels, 12, 198, dc_help(selected), 1, ink);
+    ds_text(pixels, 12, 198, dc_help(&v->params, selected), 1, ink);
     ds_text(pixels, 12, 222, v->params.bypass ? "FX OFF" : "FX ON", 1, mint);
     ds_text(pixels, 156, 222, v->params.frozen ? "RELEASE" : "CAPTURE", 1, violet);
     if (v->input_peak >= 0x7f0000u) ds_text(pixels, 12, 31, "INPUT CLIP", 1, red);
