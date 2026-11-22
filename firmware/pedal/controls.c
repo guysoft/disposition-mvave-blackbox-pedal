@@ -58,23 +58,38 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
     }
     uint16_t pressed = (uint16_t)(s->stable & ~old);
-    if (pressed & (1u << DC_HOME)) s->view = (uint8_t)((s->view + 1u) % DC_VIEWS);
     if (pressed & (1u << DC_LEFT)) s->params.bypass ^= 1u;
     if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
-    if (s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
-        if (pressed & (1u << DC_PUSH)) {
-            if (s->view == DC_SWITCHES_VIEW)
-                s->switch_row = (uint8_t)((s->switch_row + 1u) % DC_SWITCH_ROWS);
-            else
-                s->dip_row = (uint8_t)((s->dip_row + 1u) % DC_DIP_ROWS);
+    if (pressed & (1u << DC_HOME)) {
+        if (s->wet_picker) {
+            s->wet_picker = 0;
+            return 1;
         }
-        if (encoder && s->view == DC_SWITCHES_VIEW && s->switch_row == DC_WET_ROW &&
-            !s->passthrough && !(pressed & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
-            uint32_t mode = encoder > 0 ? DR_WET_DELAY : DR_WET_BASELINE;
-            if (s->params.wet_mode != mode) {
-                s->params.wet_mode = mode;
-                return 1;
+        uint8_t previous = s->view;
+        s->view = (uint8_t)((s->view + 1u) % DC_VIEWS);
+        if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
+    }
+    if (s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
+        int switches = s->view == DC_SWITCHES_VIEW;
+        uint8_t *row = switches ? &s->switch_row : &s->dip_row;
+        int32_t last = (switches ? DC_SWITCH_ROWS : DC_DIP_ROWS) - 1;
+        if (pressed & (1u << DC_PUSH)) {
+            if (s->wet_picker) {
+                s->params.wet_mode = s->wet_choice;
+                s->wet_picker = 0;
+            } else if (switches && *row == DC_WET_ROW && !s->passthrough) {
+                s->wet_choice = (uint8_t)s->params.wet_mode;
+                s->wet_picker = 1;
             }
+            return 1;
+        }
+        if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
+            uint8_t *cursor = s->wet_picker ? &s->wet_choice : row;
+            int32_t limit = s->wet_picker ? DR_WET_DELAY : last;
+            uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
+            if (next == *cursor) return pressed != 0;
+            *cursor = next;
+            return 1;
         }
         /* Menu steps must not reach dc_adjust. */
         return pressed != 0;

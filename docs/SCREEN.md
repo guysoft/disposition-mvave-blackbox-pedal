@@ -64,9 +64,11 @@ overview; its currently overwritten bin is approximate.
 
 HOME cycles Advanced → Pedal → Switches → DIPs. The Switches page lists the
 front switch positions; the DIPs page shows the Control and Customize banks.
-Press PARA to advance the highlight. On the granular build, turn PARA
-clockwise on Wet Mode to select Delay or counterclockwise for Baseline.
-On other rows, turning PARA has no effect. The six parameter buttons do
+Turn PARA to move the highlight up/down and press it to select. On the
+granular build, selecting Wet Mode opens a picker with Baseline and Delay.
+Turn to highlight a mode, then press to apply it. HOME cancels the picker
+without applying; otherwise it cycles pages. Read-only rows do not open a picker.
+The six parameter buttons do
 not edit sound on the menu pages. The footswitches still control whole-effect
 bypass and capture/freeze. Presets remain Live;
 there are no saved slots or save gestures. Unsupported functions are marked

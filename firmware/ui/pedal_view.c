@@ -224,6 +224,23 @@ static void pv_dips(uint16_t *pixels, uint32_t selected)
     pv_text(pixels, 8, 170, "-- UNAVAILABLE", 1, col_amb);
 }
 
+static void pv_wet_picker(uint16_t *pixels, const dc_state *panel)
+{
+    pv_text(pixels, 8, 32, "SELECT WET MODE", 2, col_ink);
+    for (uint32_t mode = DR_WET_BASELINE; mode <= DR_WET_DELAY; mode++) {
+        int y = 65 + (int)mode * 36;
+        int selected = mode == panel->wet_choice;
+        if (selected) {
+            pv_rect(pixels, 8, y - 5, 224, 25, 0x2129);
+            pv_rect(pixels, 8, y - 5, 2, 25, col_mint);
+        }
+        pv_text(pixels, 16, y, mode == DR_WET_DELAY ? "DELAY" : "BASELINE", 2,
+                selected ? col_mint : col_ink);
+        if (mode == panel->params.wet_mode) pv_text(pixels, 184, y + 3, "ACTIVE", 1, col_dim);
+    }
+    pv_text(pixels, 8, 157, "REVERB AND SLIP UNAVAILABLE", 1, col_amb);
+}
+
 void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel, int passthrough)
 {
     if (panel->view == DC_PEDAL_VIEW) {
@@ -234,12 +251,15 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
         pv_text(pixels, 164, 8, dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
         pv_rect(pixels, 8, 18, 224, 1, col_dim);
-        if (dips) pv_dips(pixels, panel->dip_row);
+        if (panel->wet_picker) pv_wet_picker(pixels, panel);
+        else if (dips) pv_dips(pixels, panel->dip_row);
         else pv_switches(pixels, panel->switch_row, view->params.wet_mode, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);
-        pv_text(pixels, 8, 206, !dips && panel->switch_row == DC_WET_ROW && !passthrough ?
-                "CLICK NEXT / TURN BASELINE-DELAY" : "PARA CLICK NEXT ROW / READ ONLY", 1, col_dim);
-        pv_text(pixels, 8, 222, dips ? "HOME ADVANCED" : "HOME DIP SWITCHES", 1, col_mint);
+        pv_text(pixels, 8, 206, panel->wet_picker ? "PARA TURN CHOOSE / PRESS APPLY" :
+                !dips && panel->switch_row == DC_WET_ROW && !passthrough ?
+                "PARA TURN MOVE / PRESS SELECT" : "PARA TURN MOVE / READ ONLY", 1, col_dim);
+        pv_text(pixels, 8, 222, panel->wet_picker ? "HOME CANCEL" :
+                dips ? "HOME ADVANCED" : "HOME DIP SWITCHES", 1, col_mint);
         const char *status = view->fault ? "MUTED" :
                              view->late || view->lcd_timeouts ? "CHECK" :
                              view->params.bypass ? "BYPASS" :

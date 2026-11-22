@@ -27,8 +27,9 @@ waveform scan occurs in the audio interrupt.
 
 View and menu row selections belong to main-loop panel state, not the audio
 snapshot. Encoder steps on the menu pages never reach the knob editor. The
-granular build's Wet Mode row sends the selected mode through the existing
-audio mailbox; other menu rows are read-only.
+granular build's Wet Mode picker holds its highlighted choice in panel state.
+Only confirmation sends it through the existing audio mailbox; HOME can cancel
+without changing the sound. Other menu rows are read-only.
 
 Baseline keeps its original DSP path. Delay has a separate bounded ring, fed
 by live input plus feedback. A time or clock change crossfades two fixed taps

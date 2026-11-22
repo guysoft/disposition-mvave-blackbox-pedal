@@ -82,8 +82,9 @@ rate/duration/scan/birth rate and spatial delay lengths at 50/100/200%.
 Active grains are retimed too. This is a software approximation, not a changing
 codec clock.
 
-In the granular build's Switches page, turn PARA clockwise on Wet Mode to
-select Delay, or counterclockwise to restore Baseline. Delay has no reverb.
+In the granular build's Switches page, highlight Wet Mode and press PARA.
+Turn to choose Delay or Baseline, then press again to apply. HOME cancels.
+Delay has no reverb.
 TIME sets echo spacing (20–360 ms at 100% Clock; the readout includes clock
 scaling). MODIFY sets feedback: 0% gives one echo, 100% repeats at unity
 subject to saturation when more input is added. Time and Clock edits crossfade
@@ -106,8 +107,8 @@ Physical controls:
 | HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
 | FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay) / Mix / Size |
 | DLY / REV / CAB | Advanced: Delay / Reverb (Time / Feedback in Delay) / Mix. Pedal: Verb (Modify in Delay) / Clock / Spray |
-| PARA turn | Adjust selected parameter in Advanced or Pedal; select Baseline/Delay on the granular Wet Mode row |
-| PARA push | Cycle parameters in Advanced or Pedal; advance the highlighted row in menus |
+| PARA turn | Adjust selected parameter in Advanced or Pedal; move the highlight in menus and the picker |
+| PARA push | Cycle parameters in Advanced or Pedal; open the Wet Mode picker or apply its highlighted choice |
 | MASTER | Physical output gain, maximum -6 dB |
 
 There are no hold/chord actions yet. DLY/REV/CAB share one ADC ladder: simultaneous

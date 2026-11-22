@@ -1,5 +1,13 @@
 # Progress
 
+## Turn-to-move menu navigation — offline validated
+
+- PARA now moves up/down through Switches and DIPs; pressing it opens
+  the Wet Mode picker on the granular build. Turn to highlight Baseline or
+  Delay and press again to apply. HOME cancels without changing the sound.
+- Host tests, sanitizers and both V17 offline builds passed at source
+  `79c98c5b3607fc40…`. Not flashed.
+
 ## Delay mode — offline validated
 
 - Wet Mode now selects Baseline or Delay on the granular build. Delay has its

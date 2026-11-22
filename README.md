@@ -25,9 +25,10 @@ software Clock. This is an early implementation.
 Bypass/passthrough keep the full-rate digital input; effects run at half rate.
 All output respects physical MASTER with a -6 dB maximum ceiling.
 
-HOME cycles Advanced → Pedal → Switches → DIPs. In the menus, PARA click
-advances the selection. On the granular build, turn PARA on the Wet Mode
-row to switch between **Baseline** (the default sound) and **Delay**.
+HOME cycles Advanced → Pedal → Switches → DIPs. In the menus, turn PARA
+to move the highlight and press to select. On the granular build, press
+PARA on Wet Mode to open the picker. Turn to choose **Baseline** (the
+default sound) or **Delay**, then press to apply. HOME cancels the picker.
 In Delay, select **TIME** with FX and **MODIFY** with DLY in the Pedal view,
 then turn PARA to adjust echo spacing and feedback. Other menu rows remain
 read-only, and presets are Live only.

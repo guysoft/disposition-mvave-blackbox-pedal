@@ -30,35 +30,40 @@ static void test_menu(void)
     for (uint32_t i = 0; i < 40; i++)
         dc_tick(&state, 1u << DC_HOME, i >= 10 ? 1 : 0);
     assert(state.view == DC_SWITCHES_VIEW);
+    assert(state.switch_row == 0);
     for (uint32_t i = 0; i < 11; i++) dc_tick(&state, 0, 0);
 
     for (uint32_t page = DC_SWITCHES_VIEW; page <= DC_DIPS_VIEW; page++) {
         assert(state.view == page);
         uint32_t rows = page == DC_SWITCHES_VIEW ? DC_SWITCH_ROWS : DC_DIP_ROWS;
+        uint8_t *cursor = page == DC_SWITCHES_VIEW ? &state.switch_row : &state.dip_row;
+        assert(!dc_tick(&state, 0, -1));
+        assert(dc_tick(&state, 0, INT32_MAX) && *cursor == rows - 1);
+        assert(!dc_tick(&state, 0, 1));
+        assert(dc_tick(&state, 0, INT32_MIN) && *cursor == 0);
         for (uint32_t row = 0; row < rows; row++) {
-            assert((page == DC_SWITCHES_VIEW ? state.switch_row : state.dip_row) == row);
-            assert(!dc_tick(&state, 0, INT32_MAX));
-            assert(!dc_tick(&state, 0, INT32_MIN));
+            assert(*cursor == row);
+            press(&state, DC_PUSH);
+            assert(*cursor == row && !state.wet_picker);
             press(&state, DC_FX);
             assert(state.selected == DR_SPRAY);
             assert(!memcmp(&state.params, &saved, sizeof saved));
-            pv_draw_panel(pixels, &snapshot, &state, 0);
+            pv_draw_panel(pixels, &snapshot, &state, state.passthrough);
             /* Mint selection marker must move to the selected row/bank. */
             int x = page == DC_DIPS_VIEW && row >= DC_DIP_BANK_SIZE ? 124 : 8;
             uint32_t y = page == DC_SWITCHES_VIEW ? 27 + 35 * row :
                          45 + 15 * (row % DC_DIP_BANK_SIZE);
             assert(pixels[y * 240 + x] == 0xf69f);
             assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
-            press(&state, DC_PUSH);
+            if (row + 1 < rows) assert(dc_tick(&state, 0, 1));
         }
-        assert((page == DC_SWITCHES_VIEW ? state.switch_row : state.dip_row) == 0);
+        assert(dc_tick(&state, 0, 1 - (int32_t)(rows - 1)) && *cursor == 1);
         press(&state, DC_LEFT);
         press(&state, DC_RIGHT);
         assert(state.params.bypass && state.params.frozen);
         press(&state, DC_LEFT);
         press(&state, DC_RIGHT);
         assert(!memcmp(&state.params, &saved, sizeof saved));
-        press(&state, DC_PUSH);
         press(&state, DC_HOME);
     }
     assert(state.view == DC_ADVANCED_VIEW && state.selected == DR_SPRAY);
@@ -77,10 +82,26 @@ static void test_wet_mode(void)
     press(&state, DC_HOME);
     press(&state, DC_HOME);
     assert(state.view == DC_SWITCHES_VIEW && state.params.wet_mode == DR_WET_BASELINE);
-    assert(dc_tick(&state, 0, 1) && state.params.wet_mode == DR_WET_DELAY);
-    assert(!dc_tick(&state, 0, 1));
+    assert(dc_tick(&state, 0, 1) && state.switch_row == 1);
     press(&state, DC_PUSH);
-    assert(!dc_tick(&state, 0, -1) && state.params.wet_mode == DR_WET_DELAY);
+    assert(state.switch_row == 1 && !state.wet_picker);
+    assert(dc_tick(&state, 0, -1) && state.switch_row == DC_WET_ROW);
+    press(&state, DC_PUSH);
+    assert(state.wet_picker && state.wet_choice == DR_WET_BASELINE);
+    assert(dc_tick(&state, 0, 1) && state.wet_choice == DR_WET_DELAY);
+    assert(state.params.wet_mode == DR_WET_BASELINE);
+    ds_view view = {.params = state.params};
+    pv_draw_panel(guarded + 1, &view, &state, 0);
+    assert((guarded + 1)[96 * 240 + 8] == 0xf69f);
+    assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
+    press(&state, DC_HOME);
+    assert(state.view == DC_SWITCHES_VIEW && !state.wet_picker);
+    assert(state.params.wet_mode == DR_WET_BASELINE);
+    press(&state, DC_PUSH);
+    assert(state.wet_picker && state.wet_choice == DR_WET_BASELINE);
+    assert(dc_tick(&state, 0, 1) && state.wet_choice == DR_WET_DELAY);
+    press(&state, DC_PUSH);
+    assert(!state.wet_picker && state.params.wet_mode == DR_WET_DELAY);
     press(&state, DC_HOME);
     press(&state, DC_HOME);
     press(&state, DC_HOME);
@@ -93,15 +114,18 @@ static void test_wet_mode(void)
     assert(dc_parameter(&state.params, state.selected) == DR_DELAY_FEEDBACK);
     dc_tick(&state, 0, 64);
     assert(state.params.feedback == 32768 && state.params.reverb == engine.params.reverb);
-    ds_view view = {.params = state.params};
+    view.params = state.params;
     pv_draw_panel(guarded + 1, &view, &state, 0);
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
     char text[24];
     dc_value(text, &state.params, DR_DELAY_FEEDBACK);
     assert(!strcmp(text, "100%"));
     press(&state, DC_HOME);
-    for (uint32_t i = 1; i < DC_SWITCH_ROWS; i++) press(&state, DC_PUSH);
-    assert(dc_tick(&state, 0, -1) && state.params.wet_mode == DR_WET_BASELINE);
+    press(&state, DC_PUSH);
+    assert(state.wet_picker && state.wet_choice == DR_WET_DELAY);
+    assert(dc_tick(&state, 0, -1) && state.params.wet_mode == DR_WET_DELAY);
+    press(&state, DC_PUSH);
+    assert(!state.wet_picker && state.params.wet_mode == DR_WET_BASELINE);
     assert(state.params.delay_ms == 190 && state.params.feedback == 32768);
     assert(dc_parameter(&state.params, state.selected) == DR_REVERB);
 }

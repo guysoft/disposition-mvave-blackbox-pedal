@@ -12,6 +12,7 @@ typedef struct {
     uint16_t stable, candidate;
     uint8_t debounce[DC_KEYS], selected;
     uint8_t view, switch_row, dip_row, passthrough;
+    uint8_t wet_picker, wet_choice;
 } dc_state;
 void dc_init(dc_state *state, dr_params params);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
