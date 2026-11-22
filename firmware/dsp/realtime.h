@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define DR_RATE 22059u            /* codec ~44117.6 Hz / 2 */
+#define DR_CODEC_RATE (2u * DR_RATE)
 #define DR_CAPACITY 32768u
 #define DR_MASK (DR_CAPACITY - 1u)
 #define DR_GRAINS 8u
@@ -18,8 +19,12 @@
 
 enum { DR_SIZE, DR_DENSITY, DR_SPRAY, DR_RATE_PARAM, DR_SCAN, DR_MIX,
        DR_DELAY, DR_REVERB, DR_CLOCK, DR_PARAMETERS,
-       DR_DELAY_TIME = DR_PARAMETERS, DR_DELAY_FEEDBACK, DR_SLIP_TIME, DR_SLIP_PITCH };
+       DR_DELAY_TIME = DR_PARAMETERS, DR_DELAY_FEEDBACK, DR_SLIP_TIME, DR_SLIP_PITCH,
+       DR_TAPE_LENGTH, DR_TAPE_SPEED };
 enum { DR_WET_BASELINE, DR_WET_DELAY, DR_WET_SLIP, DR_WET_MODES };
+enum { DR_LOOP_GRAINS, DR_LOOP_TAPE, DR_LOOP_MODES };
+enum { DR_TAPE_CLOCKS = 11, DR_TAPE_CLOCK_DEFAULT = 8, DR_TAPE_SPEEDS = 8 };
+extern const uint16_t dr_tape_rates[DR_TAPE_CLOCKS];
 typedef struct {
     int32_t size_ms, density, spray_ms, rate_q16, scan_milli;
     int32_t mix, delay, reverb, clock_milli; /* gains Q15; clock 500/1000/2000 */
@@ -27,6 +32,7 @@ typedef struct {
     int32_t delay_ms, feedback; /* base time and feedback Q15 (32768 = unity) */
     int32_t slip_ms, slip_pitch; /* -1 is reverse unison; 0 is forward unison */
     uint32_t wet_mode;
+    uint8_t loop_mode, tape_clock, tape_length, tape_speed;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -46,6 +52,9 @@ typedef struct {
     int32_t comb_damp[4];
     uint32_t prev_frozen, fade_remain;
     int16_t fade_anchor, last_out;
+    uint32_t tape_tick, tape_fresh, tape_phase, tape_span;
+    int32_t tape_sum, tape_step;
+    uint8_t tape_capture_clock, tape_mixed;
 } dr_engine;
 
 void dr_init(dr_engine *engine);

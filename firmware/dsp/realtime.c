@@ -20,6 +20,48 @@ int32_t dr_rj24(uint32_t word)
 #define DR_FADE_SAMPLES (DR_RATE * 80u / 1000u)
 #define DR_TAP_FADE (DR_RATE * 20u / 1000u)
 #define DR_SLIP_FADE 48u
+const uint16_t dr_tape_rates[DR_TAPE_CLOCKS] = {
+    1000, 1500, 2000, 3000, 4000, 6000, 8000, 12000, 16000, 24000, 32000,
+};
+static const int8_t dr_tape_speeds[DR_TAPE_SPEEDS] = {-8, -4, -2, -1, 1, 2, 4, 8};
+
+static void dr_tape_configure(dr_engine *e, const dr_params *p)
+{
+    const dr_params *old = &e->params;
+    if (old->loop_mode != p->loop_mode) {
+        /* The two loop engines interpret PCM at different rates. Switch while
+         * listening and start a fresh history, without clearing PCM in the ISR. */
+        e->valid = e->write = e->tape_fresh = e->tape_tick = e->tape_span = 0;
+        e->tape_sum = 0;
+        for (uint32_t i = 0; i < DR_GRAINS; i++) e->grains[i].duration = 0;
+    }
+    if (p->loop_mode != DR_LOOP_TAPE) return;
+    if (!p->frozen && old->tape_clock != p->tape_clock) {
+        e->tape_fresh = e->tape_tick = 0;
+        e->tape_sum = 0;
+    }
+    if (p->frozen && e->valid) {
+        uint32_t length = (e->valid * p->tape_length + 99u) / 100u;
+        uint32_t span = length * DR_CODEC_RATE;
+        if (!old->frozen) {
+            e->tape_capture_clock = p->tape_clock;
+            e->tape_mixed = old->tape_clock != p->tape_clock || e->tape_fresh < e->valid;
+            e->tape_phase = p->tape_speed < 4u ? span - DR_CODEC_RATE : 0u;
+            e->tape_tick = 0;
+            e->tape_sum = 0;
+        } else if (e->tape_phase >= span) {
+            e->tape_phase %= span;
+        }
+        e->tape_span = span;
+    } else {
+        e->tape_span = 0;
+        if (old->frozen && e->tape_capture_clock != p->tape_clock) {
+            e->tape_fresh = e->tape_tick = 0;
+            e->tape_sum = 0;
+        }
+    }
+    e->tape_step = (int32_t)dr_tape_rates[p->tape_clock] * dr_tape_speeds[p->tape_speed] / 2;
+}
 /* At the longest size and slowest Clock, a 1x reverse head ages by two windows. */
 _Static_assert(2u * DR_SLIP_MAX_MS * DR_RATE / 500u < DR_CAPACITY, "Slip history must hold a full reverse read");
 _Static_assert(DR_SLIP_MIN_MS * DR_RATE / 2000u / 2u > 2u * DR_SLIP_FADE, "Slip needs room for both fades");
@@ -36,6 +78,12 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.clock_milli = p.clock_milli < 750 ? 500 : p.clock_milli > 1500 ? 2000 : 1000;
     p.frozen = p.frozen != 0;
     p.bypass = p.bypass != 0;
+    if (p.loop_mode >= DR_LOOP_MODES) p.loop_mode = DR_LOOP_GRAINS;
+    if (engine->params.frozen || p.frozen) p.loop_mode = engine->params.loop_mode;
+    p.tape_clock = (uint8_t)dr_limit(p.tape_clock, 0, DR_TAPE_CLOCKS - 1);
+    p.tape_length = (uint8_t)dr_limit(p.tape_length, 1, 100);
+    p.tape_speed = (uint8_t)dr_limit(p.tape_speed, 0, DR_TAPE_SPEEDS - 1);
+    dr_tape_configure(engine, &p);
     if (p.wet_mode >= DR_WET_MODES) p.wet_mode = DR_WET_BASELINE;
     p.delay_ms = dr_limit(p.delay_ms, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
     p.feedback = dr_limit(p.feedback, 0, 32768);
@@ -84,6 +132,7 @@ void dr_init(dr_engine *engine)
         .mix = 20000, .delay = 8000, .reverb = 9000, .clock_milli = 1000,
         .delay_ms = 180, .feedback = 18000,
         .slip_ms = 80, .slip_pitch = 7,
+        .tape_clock = DR_TAPE_CLOCK_DEFAULT, .tape_length = 100, .tape_speed = 5,
     });
 }
 
@@ -226,7 +275,8 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int32_t live_wet = mode == DR_WET_SLIP ? dr_slip(engine, input) :
                        mode == DR_WET_DELAY ? dr_delay_echo(engine, input) : 0;
     int32_t dry = (int32_t)input * (32767 - engine->params.mix);
-    if (!engine->params.frozen) {
+    int tape = engine->params.loop_mode == DR_LOOP_TAPE;
+    if (!tape && !engine->params.frozen) {
         int16_t captured = separate_wet && !engine->params.bypass ?
             dr_sat((dry + live_wet * engine->params.mix) / 32768) : input;
         uint32_t bin = engine->write >> 8;
@@ -237,13 +287,13 @@ int16_t dr_process(dr_engine *engine, int16_t input)
         engine->write = (engine->write + 1u) & DR_MASK;
         if (engine->valid < DR_CAPACITY) engine->valid++;
     }
-    if (engine->valid) {
+    if (!tape && engine->valid) {
         engine->birth_phase += (uint32_t)(engine->params.density * engine->params.clock_milli);
         if (engine->birth_phase >= DR_RATE * 1000u) {
             engine->birth_phase -= DR_RATE * 1000u;
             dr_birth(engine);
         }
-    } else if (!separate_wet) {
+    } else if (!tape && !separate_wet) {
         return input;
     }
     int32_t wet = 0;
@@ -292,6 +342,50 @@ int32_t dr_gain24(int32_t sample, uint32_t gain)
     return sample / 32768 * (int32_t)gain + sample % 32768 * (int32_t)gain / 32768;
 }
 
+static int32_t dr_tape_sample(dr_engine *e, int16_t input)
+{
+    if (!e->params.frozen) {
+        /* Integrate PCM over the exact interval between recording ticks.
+         * At most one write per codec frame. Box filtering is intentionally
+         * simple and is not a steep anti-alias filter at the lowest rates. */
+        uint32_t rate = dr_tape_rates[e->params.tape_clock];
+        uint32_t tick = e->tape_tick + rate;
+        if (tick < DR_CODEC_RATE) {
+            e->tape_tick = tick;
+            e->tape_sum += input * (int32_t)rate;
+        } else {
+            uint32_t carry = tick - DR_CODEC_RATE;
+            int16_t sample = (int16_t)((e->tape_sum + input * (int32_t)(rate - carry)) /
+                                       (int32_t)DR_CODEC_RATE);
+            uint32_t bin = e->write >> 8;
+            uint32_t peak = (uint32_t)(sample < 0 ? -(int32_t)sample : sample);
+            if (!(e->write & 255u)) e->peaks[bin] = 0;
+            if (peak > e->peaks[bin]) e->peaks[bin] = (uint16_t)peak;
+            e->memory[e->write] = sample;
+            e->write = (e->write + 1u) & DR_MASK;
+            if (e->valid < DR_CAPACITY) e->valid++;
+            if (e->tape_fresh < DR_CAPACITY) e->tape_fresh++;
+            e->tape_tick = carry;
+            e->tape_sum = input * (int32_t)carry;
+        }
+        return 0;
+    }
+    if (!e->tape_span) return 0;
+    uint32_t oldest = (e->write - e->valid) & DR_MASK;
+    uint32_t index = e->tape_phase / DR_CODEC_RATE;
+    uint32_t frac = e->tape_phase - index * DR_CODEC_RATE;
+    uint32_t next = e->tape_phase - frac + DR_CODEC_RATE == e->tape_span ? 0 : index + 1u;
+    int32_t a = e->memory[(oldest + index) & DR_MASK];
+    int32_t b = e->memory[(oldest + next) & DR_MASK];
+    int32_t phase = (int32_t)e->tape_phase + e->tape_step;
+    if (phase < 0 || phase >= (int32_t)e->tape_span) {
+        phase %= (int32_t)e->tape_span;
+        if (phase < 0) phase += (int32_t)e->tape_span;
+    }
+    e->tape_phase = (uint32_t)phase;
+    return a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
+}
+
 int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                         uint32_t gain, int granular)
 {
@@ -309,6 +403,10 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
             audio->current = dr_process(engine, dr_sat(filtered / 32768));
         }
         int32_t wet = audio->phase ? audio->current : ((int32_t)audio->previous + audio->current) / 2;
+        if (engine->params.loop_mode == DR_LOOP_TAPE) {
+            int32_t tape = dr_tape_sample(engine, (int16_t)(input / 256));
+            wet = dr_sat(wet + tape * engine->params.mix / 32768);
+        }
         if (!engine->params.bypass) output = wet * 256;
         audio->phase ^= 1u;
     }

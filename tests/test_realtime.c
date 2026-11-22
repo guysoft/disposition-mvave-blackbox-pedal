@@ -120,6 +120,78 @@ static void test_slip(void)
     assert(engine.write == write && engine.slip_filled == 3u);
 }
 
+static void test_tape(void)
+{
+    for (uint32_t clock = 0; clock < DR_TAPE_CLOCKS; clock++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.tape_clock = (uint8_t)clock;
+        p.bypass = 1;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < DR_CODEC_RATE; i++)
+            assert(dr_audio_sample(&path, &engine, -8388608, 16384, 1) == -4194304);
+        assert(engine.valid == dr_tape_rates[clock] && engine.tape_tick == 0);
+        assert(engine.memory[0] == -32768 && engine.memory[engine.valid - 1u] == -32768);
+    }
+
+    dr_init(&engine);
+    dr_audio path = {0};
+    dr_params p = engine.params;
+    p.loop_mode = DR_LOOP_TAPE;
+    p.wet_mode = DR_WET_DELAY;
+    p.feedback = 0;
+    p.tape_clock = 10;
+    p.mix = 32767;
+    dr_configure(&engine, p);
+    /* One second of a 440 Hz square wave at the 64k CLOCK position. */
+    for (uint32_t i = 0; i < DR_CODEC_RATE; i++) {
+        uint32_t phase = (i * 440u) % DR_CODEC_RATE;
+        dr_audio_sample(&path, &engine, phase < DR_CODEC_RATE / 2u ? 1024000 : -1024000, 16384, 1);
+    }
+    assert(engine.valid == 32000);
+    memcpy(&same, &engine, sizeof(engine));
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    assert(!engine.tape_mixed && engine.tape_capture_clock == 10);
+    for (uint32_t pass = 0; pass < 3; pass++) {
+        p.tape_clock = pass == 1 ? 8 : 10;
+        dr_configure(&engine, p);
+        /* Run one whole cycle to flush delay. Then measure a loop period. */
+        uint32_t frames = DR_CODEC_RATE * (pass == 1 ? 2u : 1u);
+        int32_t previous = 0;
+        for (uint32_t i = 0; i < frames; i++) previous = dr_audio_sample(&path, &engine, 0, 16384, 1);
+        assert(engine.tape_phase == 0);
+        uint32_t rises = 0;
+        for (uint32_t i = 0; i < frames; i++) {
+            int32_t out = dr_audio_sample(&path, &engine, 0, 16384, 1);
+            if (out >= 0 && previous < 0) rises++;
+            previous = out;
+        }
+        assert(rises == 440 && engine.tape_phase == 0);
+        assert(!memcmp(engine.memory, same.memory, sizeof(engine.memory)));
+    }
+    p.tape_length = 50;
+    p.tape_speed = 2;
+    dr_configure(&engine, p);
+    assert(engine.tape_span == 16000u * DR_CODEC_RATE);
+    dr_audio_sample(&path, &engine, 0, 16384, 1);
+    assert(engine.tape_phase == engine.tape_span - 32000);
+    p.frozen = 0;
+    p.tape_clock = 0;
+    dr_configure(&engine, p);
+    assert(engine.valid == 32000 && engine.tape_fresh == 0);
+    for (uint32_t i = 0; i < DR_CODEC_RATE; i++) dr_audio_sample(&path, &engine, 0, 0, 1);
+    assert(engine.valid == DR_CAPACITY && engine.write == (33000u & DR_MASK) && engine.tape_fresh == 1000);
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    assert(engine.tape_mixed);
+    p.loop_mode = DR_LOOP_GRAINS;
+    dr_configure(&engine, p);
+    assert(engine.params.loop_mode == DR_LOOP_TAPE);
+}
+
 int main(void)
 {
     assert(dr_rj24(0x00800000u) == -8388608);
@@ -186,6 +258,8 @@ int main(void)
     assert(engine.grains[active].duration == before.duration * 2);
     test_delay();
     test_slip();
+    test_tape();
+    puts("Tape: 11 capture rates, frozen pitch and period, reverse, refill, bypass PASS");
     puts("Slip: forward/reverse, semitone rate, ring wrap, overlap, mode isolation PASS");
     puts("Delay: impulse timing, feedback, fixed-tap transitions, capture, bypass PASS");
     puts("Realtime DSP: RJ24, saturation, bypass, wrap, freeze, reverse, bounded voices, determinism PASS");
