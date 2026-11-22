@@ -28,10 +28,10 @@ All output respects physical MASTER with a -6 dB maximum ceiling.
 HOME cycles Advanced → Pedal → Switches → DIPs. In the menus, turn PARA
 to move the highlight and press to select. On the granular build, press
 PARA on Wet Mode to open the picker. Turn to choose **Baseline** (the
-default sound) or **Delay**, then press to apply. HOME cancels the picker.
-In Delay, select **TIME** with FX and **MODIFY** with DLY in the Pedal view,
-then turn PARA to adjust echo spacing and feedback. Other menu rows remain
-read-only, and presets are Live only.
+default sound), **Delay**, or **Slip**, then press to apply. HOME cancels the
+picker. In the Pedal view, FX selects **TIME** and DLY selects **MODIFY**.
+In Delay they set echo spacing and feedback. In Slip they set snippet length
+and forward/reverse pitch. Other menu rows remain read-only; presets are Live only.
 
 The original float host prototype and browser study remain useful references.
 They use a different buffer/window/voice budget than the target build.

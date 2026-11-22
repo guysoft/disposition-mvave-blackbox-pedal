@@ -65,7 +65,7 @@ overview; its currently overwritten bin is approximate.
 HOME cycles Advanced → Pedal → Switches → DIPs. The Switches page lists the
 front switch positions; the DIPs page shows the Control and Customize banks.
 Turn PARA to move the highlight up/down and press it to select. On the
-granular build, selecting Wet Mode opens a picker with Baseline and Delay.
+granular build, selecting Wet Mode opens a picker with Baseline, Delay and Slip.
 Turn to highlight a mode, then press to apply it. HOME cancels the picker
 without applying; otherwise it cycles pages. Read-only rows do not open a picker.
 The six parameter buttons do
@@ -81,6 +81,8 @@ make target-demo
 ./build/render-target artifacts/target-demo.wav artifacts/target-switches.ppm switches
 ./build/render-target artifacts/target-demo.wav artifacts/target-dips.ppm dips
 ./build/render-target artifacts/target-delay.wav artifacts/target-delay.ppm delay
+./build/render-target artifacts/target-slip.wav artifacts/target-slip.ppm slip
+./build/render-target artifacts/target-slip-reverse.wav artifacts/target-slip-reverse.ppm slip-reverse
 ```
 
 Target frames are scheduled every 120 ms or slower, sent in four-row DMA strips.

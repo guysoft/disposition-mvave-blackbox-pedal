@@ -11,7 +11,7 @@ sequencer, Android emulator, BLE stack or settings persistence are included.
 Startup holds CPU2, establishes SRAM/load sections and vectors, starts USB
 before LCD/audio, reads MASTER and flash ID, then starts TIMER5/ALNK.
 
-`firmware/dsp/realtime.c` owns 164,412 bytes on the host: capture, fixed grain
+`firmware/dsp/realtime.c` owns 197,240 bytes on the host: capture, fixed grain
 slots, delay/comb memory, incremental peaks and state. Codec-rate conversion and
 24-bit-safe gain live in the same tested portable module. Target `.pool` includes
 this engine and a 115,200-byte LCD framebuffer. General SRAM/pool budgets remain
@@ -36,8 +36,12 @@ by live input plus feedback. A time or clock change crossfades two fixed taps
 over 20 ms instead of dragging the read head. Retargets wait for an in-progress
 tap fade. Entering Delay invalidates old ring samples in constant time. The
 listening looper captures the active dry/echo mix; when frozen it plays its
-grains alongside the live Delay. The routing switch and independent channel
-bypass are not implemented.
+grains alongside the live Delay. Slip shares the wet-history allocation,
+using the full ring for two overlapping fixed-point snippet voices. A new
+voice reads a complete recent window and latches its rate and duration.
+Size and pitch changes affect future voices. The overlap crossfades snippet
+seams, and mode entry invalidates history in constant time. The routing
+switch and independent channel bypass are not implemented.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

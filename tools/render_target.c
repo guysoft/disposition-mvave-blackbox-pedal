@@ -16,7 +16,7 @@ static void little(FILE *file, uint32_t value, uint32_t bytes)
 int main(int argc, char **argv)
 {
     dc_state panel = {.selected = DR_CLOCK};
-    int delay = 0;
+    uint32_t wet = DR_WET_BASELINE;
     if (argc == 4) {
         if (!strcmp(argv[3], "pedal")) panel.view = DC_PEDAL_VIEW;
         if (!strcmp(argv[3], "switches")) panel.view = DC_SWITCHES_VIEW;
@@ -24,11 +24,16 @@ int main(int argc, char **argv)
         if (!strcmp(argv[3], "delay")) {
             panel.view = DC_PEDAL_VIEW;
             panel.selected = DR_DELAY;
-            delay = 1;
+            wet = DR_WET_DELAY;
+        }
+        if (!strcmp(argv[3], "slip") || !strcmp(argv[3], "slip-reverse")) {
+            panel.view = DC_PEDAL_VIEW;
+            panel.selected = DR_REVERB;
+            wet = DR_WET_SLIP;
         }
     }
     if (argc != 3 && (argc != 4 || panel.view == DC_ADVANCED_VIEW)) {
-        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|switches|dips|delay]\n", argv[0]);
+        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|switches|dips|delay|slip|slip-reverse]\n", argv[0]);
         return 2;
     }
     FILE *wav = fopen(argv[1], "wb");
@@ -42,9 +47,13 @@ int main(int argc, char **argv)
     little(wav, DR_RATE * 4u, 4); little(wav, 2, 2); little(wav, 16, 2);
     fwrite("data", 1, 4, wav); little(wav, frames * 2u, 4);
     dr_init(&engine);
-    if (delay) {
+    if (wet != DR_WET_BASELINE) {
         dr_params p = engine.params;
-        p.wet_mode = DR_WET_DELAY;
+        p.wet_mode = wet;
+        if (wet == DR_WET_SLIP && !strcmp(argv[3], "slip-reverse")) {
+            p.slip_ms = 240;
+            p.slip_pitch = -1;
+        }
         dr_configure(&engine, p);
     }
     dr_audio path = {0};

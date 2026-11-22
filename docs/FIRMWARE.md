@@ -83,7 +83,7 @@ Active grains are retimed too. This is a software approximation, not a changing
 codec clock.
 
 In the granular build's Switches page, highlight Wet Mode and press PARA.
-Turn to choose Delay or Baseline, then press again to apply. HOME cancels.
+Turn to choose Baseline, Delay or Slip, then press again to apply. HOME cancels.
 Delay has no reverb.
 TIME sets echo spacing (20–360 ms at 100% Clock; the readout includes clock
 scaling). MODIFY sets feedback: 0% gives one echo, 100% repeats at unity
@@ -91,7 +91,17 @@ subject to saturation when more input is added. Time and Clock edits crossfade
 fixed taps. Delay settings are volatile; startup always uses Baseline.
 The current capture buffer is not reset by a mode change. While listening with
 Delay active, it records the dry/echo mix; when frozen, grains play alongside
-Delay. Independent wet bypass, routing, Reverb and Slip remain unavailable.
+Delay.
+
+Slip continuously captures live input and plays overlapping snippets.
+TIME sets the source window (20–360 ms at 100% Clock); the display includes
+clock scaling. MODIFY steps from reverse +12 semitones down to reverse unison,
+then forward unison up to forward +12 semitones. Clock changes snippet length,
+not pitch. The initial Slip setting is 80 ms, forward +7 semitones. Short
+snippets suit pitch effects; longer reverse snippets give more audible phrases.
+The looper records the dry/Slip mix while listening, and Slip keeps sampling
+live input even when the separate grain buffer is frozen.
+Independent wet bypass, routing and standalone Reverb remain unavailable.
 
 High density/size may exhaust eight slots: new births are skipped, counted and
 shown as GRAIN LIMIT. There is no dynamic allocation or unbounded voice growth.
@@ -105,8 +115,8 @@ Physical controls:
 | Left footswitch | Whole digital effect bypass |
 | Right footswitch | Toggle freeze/listening |
 | HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
-| FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay) / Mix / Size |
-| DLY / REV / CAB | Advanced: Delay / Reverb (Time / Feedback in Delay) / Mix. Pedal: Verb (Modify in Delay) / Clock / Spray |
+| FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay/Slip) / Mix / Size |
+| DLY / REV / CAB | Advanced: Delay / Reverb / Mix; in Delay or Slip the first two become Time / Feedback or Time / Pitch. Pedal: Verb (Modify in Delay/Slip) / Clock / Spray |
 | PARA turn | Adjust selected parameter in Advanced or Pedal; move the highlight in menus and the picker |
 | PARA push | Cycle parameters in Advanced or Pedal; open the Wet Mode picker or apply its highlighted choice |
 | MASTER | Physical output gain, maximum -6 dB |

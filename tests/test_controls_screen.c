@@ -175,6 +175,26 @@ int main(void)
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
     test_menu();
     test_wet_mode();
+    dc_init(&state, engine.params);
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    press(&state, DC_PUSH);
+    assert(dc_tick(&state, 0, 3) && state.wet_choice == DR_WET_SLIP);
+    assert(state.params.wet_mode == DR_WET_BASELINE);
+    press(&state, DC_PUSH);
+    assert(state.params.wet_mode == DR_WET_SLIP);
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    press(&state, DC_HOME);
+    press(&state, DC_FX);
+    assert(dc_parameter(&state.params, state.selected) == DR_SLIP_TIME);
+    dc_tick(&state, 0, 2);
+    assert(state.params.slip_ms == 100);
+    press(&state, DC_DLY);
+    assert(dc_parameter(&state.params, state.selected) == DR_SLIP_PITCH);
+    dc_tick(&state, 0, -8);
+    dc_value(text, &state.params, DR_SLIP_PITCH);
+    assert(!strcmp(text, "0 ST REV") && state.params.delay_ms == engine.params.delay_ms);
     puts("Controls/UI: debounce, mapping, wet mode, footswitches, pixel guards PASS");
     return 0;
 }

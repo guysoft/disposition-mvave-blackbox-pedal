@@ -50,6 +50,10 @@ static int param_norm_q10(uint32_t param, const dr_params *p)
     case DR_DELAY_TIME: return (p->delay_ms - DR_DELAY_MIN_MS) * 10 /
                               (DR_DELAY_MAX_MS - DR_DELAY_MIN_MS);
     case DR_DELAY_FEEDBACK: return p->feedback * 10 / 32768;
+    case DR_SLIP_TIME: return (p->slip_ms - DR_SLIP_MIN_MS) * 10 /
+                             (DR_SLIP_MAX_MS - DR_SLIP_MIN_MS);
+    case DR_SLIP_PITCH: return (p->slip_pitch - DR_SLIP_MIN_PITCH) * 10 /
+                              (DR_SLIP_MAX_PITCH - DR_SLIP_MIN_PITCH);
     case DR_CLOCK: return p->clock_milli == 500 ? 0 : p->clock_milli == 2000 ? 10 : 5;
     case DR_SPRAY: return p->spray_ms * 10 / 500;
     default: return 5;
@@ -116,7 +120,8 @@ static void draw_knob(uint16_t *px, int cx, int cy, int norm10, int selected)
 
 void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
 {
-    int delay = view->params.wet_mode == DR_WET_DELAY;
+    uint32_t wet = view->params.wet_mode;
+    int alternate = wet != DR_WET_BASELINE;
     for (uint32_t i = 0; i < 240u*240u; i++) pixels[i] = pv_wire(col_bg);
     pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
     pv_text(pixels, 164, 8, "PEDAL", 1, col_vio);
@@ -126,8 +131,8 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
         int sel = (int)knobs[i].param == (int)selected;
         uint32_t param = dc_parameter(&view->params, knobs[i].param);
         int norm = param_norm_q10(param, &view->params);
-        const char *caption = param == DR_DELAY_TIME ? "TIME" :
-                              param == DR_DELAY_FEEDBACK ? "MODIFY" : knobs[i].label;
+        const char *caption = alternate && knobs[i].param == DR_DELAY ? "TIME" :
+                              alternate && knobs[i].param == DR_REVERB ? "MODIFY" : knobs[i].label;
         draw_knob(pixels, knobs[i].x, knobs[i].y, norm, sel);
         int width = 0;
         for (const char *label = caption; *label; label++) width += 6;
@@ -135,7 +140,8 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
         if (sel) pv_rect(pixels, knobs[i].x - 22, knobs[i].y - 23, 44, 2, col_mint);
     }
 
-    pv_text(pixels, 12, 130, delay ? "DELAY MODE" : "DELAY + REVERB", 1, col_vio);
+    pv_text(pixels, 12, 130, wet == DR_WET_SLIP ? "SLIP MODE" :
+                            wet == DR_WET_DELAY ? "DELAY MODE" : "DELAY + REVERB", 1, col_vio);
     pv_text(pixels, 146, 130, "GRAIN CAPTURE", 1, col_vio);
     pv_rect(pixels, 8, 140, 224, 1, col_dim);
     pv_rect(pixels, 8, 142, 224, 40, col_bg);
@@ -153,8 +159,8 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
     const char *right = view->params.frozen ? "HOLD" : "CAPTURE";
     pv_text(pixels, 12, 192, left, 1, view->params.bypass ? col_red : col_mint);
     pv_text(pixels, 156, 192, right, 1, view->params.frozen ? col_mint : col_amb);
-    pv_text(pixels, 6, 208, delay ? "FX TIME   AMP MIX    MOD SIZE" : "FX ECHO   AMP MIX    MOD SIZE", 1, col_ink);
-    pv_text(pixels, 6, 220, delay ? "DLY MODIFY  REV CLOCK  CAB SPRAY" : "DLY VERB  REV CLOCK  CAB SPRAY", 1, col_ink);
+    pv_text(pixels, 6, 208, alternate ? "FX TIME   AMP MIX    MOD SIZE" : "FX ECHO   AMP MIX    MOD SIZE", 1, col_ink);
+    pv_text(pixels, 6, 220, alternate ? "DLY MODIFY  REV CLOCK  CAB SPRAY" : "DLY VERB  REV CLOCK  CAB SPRAY", 1, col_ink);
 
     if (view->input_peak >= 0x7f0000u) pv_text(pixels, 10, 22, "CLIP", 1, col_red);
     else if (view->rejected) pv_text(pixels, 10, 22, "LIMIT", 1, col_amb);
@@ -162,10 +168,12 @@ void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
         pv_text(pixels, 70, 22, view->fault ? "MUTED" : "CHECK", 1, col_red);
 }
 
+static const char *const pv_wet_names[DR_WET_MODES] = {"BASELINE", "DELAY", "SLIP"};
+
 static void pv_switches(uint16_t *pixels, uint32_t selected, uint32_t mode, int passthrough)
 {
     static const struct { const char *name, *positions, *note; } rows[DC_SWITCH_ROWS] = {
-        {"WET MODE", "REVERB / DELAY / SLIP", "REVERB AND SLIP UNAVAILABLE"},
+        {"WET MODE", "BASELINE / DELAY / SLIP", "REVERB UNAVAILABLE"},
         {"ROUTING", "IN / IN+LOOP / LOOP", "NEEDS SEPARATE SIGNAL PATHS"},
         {"LOOP MODE", "ENV / TAPE / STRETCH", "CURRENT ENGINE USES GRAINS"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
@@ -178,9 +186,8 @@ static void pv_switches(uint16_t *pixels, uint32_t selected, uint32_t mode, int 
         }
         pv_text(pixels, 15, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
         int wet = i == DC_WET_ROW && !passthrough;
-        const char *active = mode == DR_WET_DELAY ? "DELAY" : "BASELINE";
         pv_text(pixels, 15, y + 13, rows[i].positions, 1, col_dim);
-        if (wet) pv_text(pixels, 69, y + 13, "DELAY", 1, col_mint);
+        const char *active = pv_wet_names[mode < DR_WET_MODES ? mode : DR_WET_BASELINE];
         pv_text(pixels, i == 3 ? 202 : 160, y, wet ? active : i == 3 ? "LIVE" : "UNAVAILABLE",
                 1, wet || i == 3 ? col_mint : col_amb);
         if (i == selected) pv_text(pixels, 8, 184, i == DC_WET_ROW && passthrough ?
@@ -227,18 +234,18 @@ static void pv_dips(uint16_t *pixels, uint32_t selected)
 static void pv_wet_picker(uint16_t *pixels, const dc_state *panel)
 {
     pv_text(pixels, 8, 32, "SELECT WET MODE", 2, col_ink);
-    for (uint32_t mode = DR_WET_BASELINE; mode <= DR_WET_DELAY; mode++) {
+    for (uint32_t mode = DR_WET_BASELINE; mode < DR_WET_MODES; mode++) {
         int y = 65 + (int)mode * 36;
         int selected = mode == panel->wet_choice;
         if (selected) {
             pv_rect(pixels, 8, y - 5, 224, 25, 0x2129);
             pv_rect(pixels, 8, y - 5, 2, 25, col_mint);
         }
-        pv_text(pixels, 16, y, mode == DR_WET_DELAY ? "DELAY" : "BASELINE", 2,
+        pv_text(pixels, 16, y, pv_wet_names[mode], 2,
                 selected ? col_mint : col_ink);
         if (mode == panel->params.wet_mode) pv_text(pixels, 184, y + 3, "ACTIVE", 1, col_dim);
     }
-    pv_text(pixels, 8, 157, "REVERB AND SLIP UNAVAILABLE", 1, col_amb);
+    pv_text(pixels, 8, 176, "REVERB UNAVAILABLE", 1, col_amb);
 }
 
 void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel, int passthrough)

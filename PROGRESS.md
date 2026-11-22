@@ -1,12 +1,29 @@
 # Progress
 
-## Turn-to-move menu navigation — offline validated
+## Slip mode — offline validated
+
+- Added a selectable Slip wet mode. TIME sets the sampling window; MODIFY
+  selects forward or reverse playback in semitone steps. Baseline and Delay
+  renders remain byte-identical to the previous build.
+- Host tests covered actual sample direction and rate, the snippet overlap,
+  ring wrap and mode isolation. Sanitizers and both V17 packages passed at
+  source `f931830a1ddc57ee…`. Slip has not been flashed or hardware-tested.
+- Synthetic demos: `artifacts/target-slip.wav` and
+  `artifacts/target-slip-reverse.wav`.
+
+## Turn-to-move menu navigation — installed on V17
 
 - PARA now moves up/down through Switches and DIPs; pressing it opens
   the Wet Mode picker on the granular build. Turn to highlight Baseline or
   Delay and press again to apply. HOME cancels without changing the sound.
 - Host tests, sanitizers and both V17 offline builds passed at source
-  `79c98c5b3607fc40…`. Not flashed.
+  `79c98c5b3607fc40…`.
+- One supervised flash completed both phases and read back the expected source.
+  The 10-second runtime check had zero faults, late blocks, or LCD timeouts;
+  maximum audio block was 559 µs. MASTER remained at zero. Evidence:
+  `artifacts/runs/picker-install-20261122-054628/`.
+- User confirmed the picker and Delay work on the pedal. They found the
+  basic delay sound unexciting. Analog audio was not measured.
 
 ## Delay mode — offline validated
 

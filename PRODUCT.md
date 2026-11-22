@@ -22,7 +22,7 @@
 - Rate-converted effect bandwidth and simple spatial algorithms are explicit
   first-build compromises.
 - HOME cycles Advanced, Pedal, Switches and DIPs. The granular build can select
-  Delay on the Wet Mode row or return to Baseline. Remaining menu rows are
+  Delay or Slip on the Wet Mode row or return to Baseline. Remaining menu rows are
   read-only; presets are Live only.
 - In menus, turn PARA to move the highlight and press to select. In the Wet
   Mode picker, turn to choose, press to apply, or press HOME to cancel.

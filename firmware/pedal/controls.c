@@ -17,6 +17,10 @@ uint32_t dc_parameter(const dr_params *p, uint32_t slot)
         if (slot == DR_DELAY) return DR_DELAY_TIME;
         if (slot == DR_REVERB) return DR_DELAY_FEEDBACK;
     }
+    if (p->wet_mode == DR_WET_SLIP) {
+        if (slot == DR_DELAY) return DR_SLIP_TIME;
+        if (slot == DR_REVERB) return DR_SLIP_PITCH;
+    }
     return slot;
 }
 
@@ -37,6 +41,12 @@ static void dc_adjust(dc_state *s, int32_t step)
         p->delay_ms = dc_clamp(p->delay_ms + step * 10, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
         break;
     case DR_DELAY_FEEDBACK: p->feedback = dc_clamp(p->feedback + step * 1024, 0, 32768); break;
+    case DR_SLIP_TIME:
+        p->slip_ms = dc_clamp(p->slip_ms + step * 10, DR_SLIP_MIN_MS, DR_SLIP_MAX_MS);
+        break;
+    case DR_SLIP_PITCH:
+        p->slip_pitch = dc_clamp(p->slip_pitch + step, DR_SLIP_MIN_PITCH, DR_SLIP_MAX_PITCH);
+        break;
     case DR_CLOCK:
         if (step > 0) p->clock_milli = p->clock_milli == 500 ? 1000 : 2000;
         if (step < 0) p->clock_milli = p->clock_milli == 2000 ? 1000 : 500;
@@ -85,7 +95,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
         if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
             uint8_t *cursor = s->wet_picker ? &s->wet_choice : row;
-            int32_t limit = s->wet_picker ? DR_WET_DELAY : last;
+            int32_t limit = s->wet_picker ? DR_WET_MODES - 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
             if (next == *cursor) return pressed != 0;
             *cursor = next;
@@ -117,7 +127,8 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
 const char *dc_name(uint32_t parameter)
 {
     static const char *const names[] = {"SIZE", "DENSITY", "SPRAY", "RATE", "SCAN",
-                                        "MIX", "DELAY", "REVERB", "CLOCK", "TIME", "FEEDBACK"};
+                                        "MIX", "DELAY", "REVERB", "CLOCK", "TIME", "FEEDBACK",
+                                        "TIME", "PITCH"};
     return parameter < sizeof(names) / sizeof(names[0]) ? names[parameter] : "?";
 }
 
@@ -129,6 +140,7 @@ const char *dc_help(uint32_t parameter)
         "MOVE THROUGH THE MEMORY", "LIVE INPUT VS GRAINS",
         "AMOUNT OF SPACED ECHOES", "AMOUNT OF AMBIENT TAIL",
         "SHIFT GRAINS AND SPACE", "ECHO SPACING AT CURRENT CLOCK", "AMOUNT FED BACK INTO DELAY",
+        "SNIPPET LENGTH AT THIS CLOCK", "SEMITONES AND DIRECTION",
     };
     return parameter < sizeof(help) / sizeof(help[0]) ? help[parameter] : "";
 }
@@ -158,6 +170,11 @@ void dc_value(char out[24], const dr_params *p, uint32_t parameter)
     case DR_CLOCK: dc_number(out, p->clock_milli / 10, "%"); break;
     case DR_DELAY_TIME: dc_number(out, p->delay_ms * 1000 / p->clock_milli, " MS"); break;
     case DR_DELAY_FEEDBACK: dc_number(out, p->feedback * 100 / 32768, "%"); break;
+    case DR_SLIP_TIME: dc_number(out, p->slip_ms * 1000 / p->clock_milli, " MS"); break;
+    case DR_SLIP_PITCH:
+        if (p->slip_pitch < 0) dc_number(out, -p->slip_pitch - 1, " ST REV");
+        else dc_number(out, p->slip_pitch, " ST FWD");
+        break;
     default: out[0] = 0; break;
     }
 }
