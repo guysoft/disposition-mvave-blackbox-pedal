@@ -11,16 +11,21 @@
 #define DR_PHASE_MASK 0x7fffffffu
 #define DR_DELAY_MIN_MS 20
 #define DR_DELAY_MAX_MS 360
+#define DR_SLIP_MIN_MS 20
+#define DR_SLIP_MAX_MS 360
+#define DR_SLIP_MIN_PITCH (-13)
+#define DR_SLIP_MAX_PITCH 12
 
 enum { DR_SIZE, DR_DENSITY, DR_SPRAY, DR_RATE_PARAM, DR_SCAN, DR_MIX,
        DR_DELAY, DR_REVERB, DR_CLOCK, DR_PARAMETERS,
-       DR_DELAY_TIME = DR_PARAMETERS, DR_DELAY_FEEDBACK };
-enum { DR_WET_BASELINE, DR_WET_DELAY };
+       DR_DELAY_TIME = DR_PARAMETERS, DR_DELAY_FEEDBACK, DR_SLIP_TIME, DR_SLIP_PITCH };
+enum { DR_WET_BASELINE, DR_WET_DELAY, DR_WET_SLIP, DR_WET_MODES };
 typedef struct {
     int32_t size_ms, density, spray_ms, rate_q16, scan_milli;
     int32_t mix, delay, reverb, clock_milli; /* gains Q15; clock 500/1000/2000 */
     uint32_t frozen, bypass;
     int32_t delay_ms, feedback; /* base time and feedback Q15 (32768 = unity) */
+    int32_t slip_ms, slip_pitch; /* -1 is reverse unison; 0 is forward unison */
     uint32_t wet_mode;
 } dr_params;
 typedef struct {
@@ -29,13 +34,15 @@ typedef struct {
 } dr_grain;
 typedef struct {
     int16_t memory[DR_CAPACITY], delay_line[16384], comb[4][4096];
-    int16_t wet_delay_line[16384];
+    int16_t wet_history[DR_CAPACITY]; /* Delay and Slip never run together. */
     uint16_t peaks[DR_WAVE];
     dr_grain grains[DR_GRAINS];
     dr_params params;
     uint32_t write, valid, rng, serial, rejected, birth_phase, source_phase;
     uint32_t delay_write, comb_write[4];
     uint32_t wet_delay_write, delay_length, delay_next, delay_target, delay_fade, delay_filled;
+    uint32_t slip_write, slip_filled, slip_next;
+    dr_grain slip_voices[2];
     int32_t comb_damp[4];
     uint32_t prev_frozen, fade_remain;
     int16_t fade_anchor, last_out;

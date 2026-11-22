@@ -39,8 +39,8 @@ static void test_delay(void)
     p.delay_ms = 200;
     dr_configure(&engine, p);
     uint32_t next = engine.delay_target;
-    engine.wet_delay_line[(engine.wet_delay_write - old) & 16383u] = -12000;
-    engine.wet_delay_line[(engine.wet_delay_write - next) & 16383u] = 12000;
+    engine.wet_history[(engine.wet_delay_write - old) & 16383u] = -12000;
+    engine.wet_history[(engine.wet_delay_write - next) & 16383u] = 12000;
     int16_t out = dr_process(&engine, 0);
     assert(out < -11000 && out > -12000);
     assert(engine.delay_length == old && engine.delay_next == next && engine.delay_fade);
@@ -66,6 +66,58 @@ static void test_delay(void)
     p.wet_mode = DR_WET_DELAY;
     dr_configure(&engine, p);
     assert(!engine.delay_filled && !engine.delay_fade && engine.delay_length == engine.delay_target);
+}
+
+static void slip_ramp(int32_t pitch, int32_t rate, int32_t advance)
+{
+    dr_init(&engine);
+    dr_params p = engine.params;
+    p.wet_mode = DR_WET_SLIP;
+    p.mix = 32767;
+    p.slip_ms = 20;
+    p.slip_pitch = pitch;
+    dr_configure(&engine, p);
+    uint32_t length = 20u * DR_RATE / 1000;
+    for (uint32_t i = 0; i + 1 < length; i++)
+        assert(dr_process(&engine, (int16_t)(1000 + i * 16)) == 0);
+    assert(dr_process(&engine, (int16_t)(1000 + (length - 1u) * 16)) == 0);
+    assert(engine.slip_voices[0].step == rate);
+    /* The start fade has settled by sample 50; the captured ramp exposes
+     * direction and sample spacing directly, independent of any FFT. */
+    for (uint32_t i = 1; i < 50; i++) dr_process(&engine, 0);
+    int16_t first = dr_process(&engine, 0);
+    int16_t second = dr_process(&engine, 0);
+    assert(first > 0 && second - first == advance);
+    assert(engine.memory[engine.write - 1u] == second);
+}
+
+static void test_slip(void)
+{
+    slip_ramp(0, 65536, 16);
+    slip_ramp(-1, -65536, -16);
+    slip_ramp(7, 98193, 24);
+    slip_ramp(-13, -131072, -32);
+    dr_params p = engine.params;
+    p.slip_ms = DR_SLIP_MAX_MS; p.slip_pitch = -1; p.clock_milli = 500;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < 3u * DR_CAPACITY; i++) {
+        int16_t out = dr_process(&engine, 12000);
+        if (i > 2u * DR_CAPACITY) assert(out == 11999);
+    }
+    p.wet_mode = DR_WET_DELAY;
+    dr_configure(&engine, p);
+    assert(dr_process(&engine, 0) == 0);
+    p.wet_mode = DR_WET_SLIP;
+    dr_configure(&engine, p);
+    assert(dr_process(&engine, 0) == 0 && engine.slip_filled == 1u);
+    p.bypass = 1;
+    dr_configure(&engine, p);
+    assert(dr_process(&engine, -2345) == -2345);
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    uint32_t write = engine.write;
+    dr_process(&engine, 2345);
+    assert(engine.write == write && engine.slip_filled == 3u);
 }
 
 int main(void)
@@ -133,6 +185,8 @@ int main(void)
     assert(engine.grains[active].step == before.step / 2);
     assert(engine.grains[active].duration == before.duration * 2);
     test_delay();
+    test_slip();
+    puts("Slip: forward/reverse, semitone rate, ring wrap, overlap, mode isolation PASS");
     puts("Delay: impulse timing, feedback, fixed-tap transitions, capture, bypass PASS");
     puts("Realtime DSP: RJ24, saturation, bypass, wrap, freeze, reverse, bounded voices, determinism PASS");
     printf("Realtime engine storage: %zu bytes\n", sizeof(engine));

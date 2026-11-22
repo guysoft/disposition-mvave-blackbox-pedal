@@ -19,6 +19,10 @@ int32_t dr_rj24(uint32_t word)
 
 #define DR_FADE_SAMPLES (DR_RATE * 80u / 1000u)
 #define DR_TAP_FADE (DR_RATE * 20u / 1000u)
+#define DR_SLIP_FADE 48u
+/* At the longest size and slowest Clock, a 1x reverse head ages by two windows. */
+_Static_assert(2u * DR_SLIP_MAX_MS * DR_RATE / 500u < DR_CAPACITY, "Slip history must hold a full reverse read");
+_Static_assert(DR_SLIP_MIN_MS * DR_RATE / 2000u / 2u > 2u * DR_SLIP_FADE, "Slip needs room for both fades");
 void dr_configure(dr_engine *engine, dr_params p)
 {
     p.size_ms = dr_limit(p.size_ms, 15, 350);
@@ -32,9 +36,15 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.clock_milli = p.clock_milli < 750 ? 500 : p.clock_milli > 1500 ? 2000 : 1000;
     p.frozen = p.frozen != 0;
     p.bypass = p.bypass != 0;
-    p.wet_mode = p.wet_mode == DR_WET_DELAY ? DR_WET_DELAY : DR_WET_BASELINE;
+    if (p.wet_mode >= DR_WET_MODES) p.wet_mode = DR_WET_BASELINE;
     p.delay_ms = dr_limit(p.delay_ms, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
     p.feedback = dr_limit(p.feedback, 0, 32768);
+    p.slip_ms = dr_limit(p.slip_ms, DR_SLIP_MIN_MS, DR_SLIP_MAX_MS);
+    p.slip_pitch = dr_limit(p.slip_pitch, DR_SLIP_MIN_PITCH, DR_SLIP_MAX_PITCH);
+    if (p.wet_mode == DR_WET_SLIP && engine->params.wet_mode != p.wet_mode) {
+        engine->slip_write = engine->slip_filled = engine->slip_next = 0;
+        engine->slip_voices[0].duration = engine->slip_voices[1].duration = 0;
+    }
     if (p.wet_mode == DR_WET_DELAY) {
         engine->delay_target = (uint32_t)p.delay_ms * DR_RATE / (uint32_t)p.clock_milli;
         if (engine->params.wet_mode != p.wet_mode) {
@@ -73,6 +83,7 @@ void dr_init(dr_engine *engine)
         .rate_q16 = 65536, .scan_milli = 80,
         .mix = 20000, .delay = 8000, .reverb = 9000, .clock_milli = 1000,
         .delay_ms = 180, .feedback = 18000,
+        .slip_ms = 80, .slip_pitch = 7,
     });
 }
 
@@ -136,7 +147,7 @@ static int32_t dr_space(dr_engine *engine, int32_t input)
 static int32_t dr_delay_tap(const dr_engine *engine, uint32_t length)
 {
     return length <= engine->delay_filled ?
-        engine->wet_delay_line[(engine->wet_delay_write - length) & 16383u] : 0;
+        engine->wet_history[(engine->wet_delay_write - length) & 16383u] : 0;
 }
 
 static int32_t dr_delay_echo(dr_engine *engine, int16_t input)
@@ -154,21 +165,70 @@ static int32_t dr_delay_echo(dr_engine *engine, int16_t input)
         echo += (next - echo) * (int32_t)(DR_TAP_FADE - engine->delay_fade) / (int32_t)DR_TAP_FADE;
         if (!engine->delay_fade) engine->delay_length = engine->delay_next;
     }
-    engine->wet_delay_line[engine->wet_delay_write] =
+    engine->wet_history[engine->wet_delay_write] =
         dr_sat(input + echo * engine->params.feedback / 32768);
     engine->wet_delay_write = (engine->wet_delay_write + 1u) & 16383u;
     if (engine->delay_filled < 16384u) engine->delay_filled++;
     return echo;
 }
 
+static int32_t dr_slip(dr_engine *engine, int16_t input)
+{
+    static const int32_t semitone_q16[] = {
+        65536, 69433, 73562, 77936, 82570, 87480, 92682,
+        98193, 104032, 110218, 116772, 123715, 131072,
+    };
+    uint32_t write = engine->slip_write;
+    engine->wet_history[write] = input;
+    engine->slip_write = (write + 1u) & DR_MASK;
+    if (engine->slip_filled < DR_CAPACITY) engine->slip_filled++;
+
+    if (engine->slip_next) {
+        engine->slip_next--;
+    } else {
+        uint32_t length = (uint32_t)engine->params.slip_ms * DR_RATE /
+                          (uint32_t)engine->params.clock_milli;
+        if (engine->slip_filled >= length) {
+            int32_t pitch = engine->params.slip_pitch;
+            uint32_t rate = (uint32_t)semitone_q16[pitch < 0 ? -pitch - 1 : pitch];
+            dr_grain *a = &engine->slip_voices[0];
+            dr_grain *v = a->age >= a->duration ? a : &engine->slip_voices[1];
+            v->phase = ((pitch < 0 ? write : (write - (length - 1u)) & DR_MASK) << 16);
+            v->duration = ((length - 1u) << 16) / rate + 1u;
+            v->step = pitch < 0 ? -(int32_t)rate : (int32_t)rate;
+            v->age = 0;
+            engine->slip_next = v->duration - DR_SLIP_FADE - 1u;
+        }
+    }
+
+    int32_t sum = 0;
+    for (uint32_t i = 0; i < 2u; i++) {
+        dr_grain *v = &engine->slip_voices[i];
+        if (v->age >= v->duration) continue;
+        uint32_t index = v->phase >> 16;
+        int32_t a = engine->wet_history[index];
+        int32_t b = engine->wet_history[(index + 1u) & DR_MASK];
+        int32_t sample = a + (b - a) * (int32_t)((v->phase & 65535u) >> 1) / 32768;
+        uint32_t remaining = v->duration - v->age;
+        uint32_t weight = v->age < DR_SLIP_FADE ? v->age :
+                          remaining < DR_SLIP_FADE ? remaining : DR_SLIP_FADE;
+        sum += sample * (int32_t)weight;
+        v->phase = (v->phase + (uint32_t)v->step) & DR_PHASE_MASK;
+        v->age++;
+    }
+    return sum / (int32_t)DR_SLIP_FADE;
+}
+
 int16_t dr_process(dr_engine *engine, int16_t input)
 {
-    int delay = engine->params.wet_mode == DR_WET_DELAY;
-    int32_t echo = delay ? dr_delay_echo(engine, input) : 0;
+    uint32_t mode = engine->params.wet_mode;
+    int separate_wet = mode != DR_WET_BASELINE;
+    int32_t live_wet = mode == DR_WET_SLIP ? dr_slip(engine, input) :
+                       mode == DR_WET_DELAY ? dr_delay_echo(engine, input) : 0;
     int32_t dry = (int32_t)input * (32767 - engine->params.mix);
     if (!engine->params.frozen) {
-        int16_t captured = delay && !engine->params.bypass ?
-            dr_sat((dry + echo * engine->params.mix) / 32768) : input;
+        int16_t captured = separate_wet && !engine->params.bypass ?
+            dr_sat((dry + live_wet * engine->params.mix) / 32768) : input;
         uint32_t bin = engine->write >> 8;
         uint32_t magnitude = (uint32_t)(captured < 0 ? -(int32_t)captured : captured);
         if (!(engine->write & 255u)) engine->peaks[bin] = 0;
@@ -183,7 +243,7 @@ int16_t dr_process(dr_engine *engine, int16_t input)
             engine->birth_phase -= DR_RATE * 1000u;
             dr_birth(engine);
         }
-    } else if (!delay) {
+    } else if (!separate_wet) {
         return input;
     }
     int32_t wet = 0;
@@ -209,12 +269,12 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     scan = scan / 1000 * engine->params.clock_milli +
            scan % 1000 * engine->params.clock_milli / 1000;
     engine->source_phase = (engine->source_phase + (uint32_t)scan) & DR_PHASE_MASK;
-    if (delay && !engine->params.frozen) wet = 0;
+    if (separate_wet && !engine->params.frozen) wet = 0;
     /* Average is bounded by a full-scale grain sample. Sum in sample units
-     * for the Delay branch so neither Q15 product sum can overflow. */
+     * for the separate wet path so neither Q15 product sum can overflow. */
     int32_t mixed = (dry + wet / 8 * engine->params.mix) / 32768;
-    int16_t effected = delay ? dr_sat(mixed + echo * engine->params.mix / 32768) :
-                               dr_sat(dr_space(engine, mixed));
+    int16_t effected = separate_wet ? dr_sat(mixed + live_wet * engine->params.mix / 32768) :
+                                      dr_sat(dr_space(engine, mixed));
     int16_t out = engine->params.bypass ? (int16_t)input : effected;
     if (engine->fade_remain) {
         out = (int16_t)(((int32_t)engine->fade_anchor * (int32_t)engine->fade_remain +
