@@ -26,6 +26,6 @@
   read-only; presets are Live only.
 - In menus, turn PARA to move the highlight and press to select. In the Wet
   Mode picker, turn to choose, press to apply, or press HOME to cancel.
-- The Loop Mode picker offers Grains and Tape while listening. Tape CLOCK
-  changes the dry capture window while listening and the playback rate while
-  frozen. Wet effects keep their separate timing for this milestone.
+- The Loop Mode picker offers Grains and Tape while listening. The default
+  Shared CLOCK sets the capture window, playback speed and wet effect timing.
+  Clock Mode → Legacy preserves the previous separate timing behavior.

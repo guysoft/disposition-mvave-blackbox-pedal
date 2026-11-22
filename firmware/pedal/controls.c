@@ -54,7 +54,7 @@ static void dc_adjust(dc_state *s, int32_t step)
     case DR_TAPE_LENGTH: p->tape_length = dc_clamp(p->tape_length + step * 5, 1, 100); break;
     case DR_TAPE_SPEED: p->tape_speed = dc_clamp(p->tape_speed + step, 0, DR_TAPE_SPEEDS - 1); break;
     case DR_CLOCK:
-        if (p->loop_mode == DR_LOOP_TAPE) {
+        if (p->shared_clock || p->loop_mode == DR_LOOP_TAPE) {
             p->tape_clock = dc_clamp(p->tape_clock + step, 0, DR_TAPE_CLOCKS - 1);
             break;
         }
@@ -81,8 +81,8 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
     if (pressed & (1u << DC_LEFT)) s->params.bypass ^= 1u;
     if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
     if (pressed & (1u << DC_HOME)) {
-        if (s->wet_picker || s->loop_picker) {
-            s->wet_picker = s->loop_picker = 0;
+        if (s->wet_picker || s->loop_picker || s->clock_picker) {
+            s->wet_picker = s->loop_picker = s->clock_picker = 0;
             return 1;
         }
         uint8_t previous = s->view;
@@ -100,18 +100,26 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             } else if (s->loop_picker) {
                 if (!s->params.frozen) s->params.loop_mode = s->loop_choice;
                 s->loop_picker = 0;
+            } else if (s->clock_picker) {
+                if (!s->params.frozen) s->params.shared_clock = s->clock_choice == 0;
+                s->clock_picker = 0;
             } else if (switches && *row == DC_WET_ROW && !s->passthrough) {
                 s->wet_choice = (uint8_t)s->params.wet_mode;
                 s->wet_picker = 1;
             } else if (switches && *row == DC_LOOP_ROW && !s->passthrough && !s->params.frozen) {
                 s->loop_choice = s->params.loop_mode;
                 s->loop_picker = 1;
+            } else if (switches && *row == DC_CLOCK_ROW && !s->passthrough && !s->params.frozen) {
+                s->clock_choice = s->params.shared_clock ? 0 : 1;
+                s->clock_picker = 1;
             }
             return 1;
         }
         if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
-            uint8_t *cursor = s->wet_picker ? &s->wet_choice : s->loop_picker ? &s->loop_choice : row;
-            int32_t limit = s->wet_picker ? DR_WET_MODES - 1 : s->loop_picker ? DR_LOOP_MODES - 1 : last;
+            uint8_t *cursor = s->wet_picker ? &s->wet_choice : s->loop_picker ? &s->loop_choice :
+                              s->clock_picker ? &s->clock_choice : row;
+            int32_t limit = s->wet_picker ? DR_WET_MODES - 1 : s->loop_picker ? DR_LOOP_MODES - 1 :
+                            s->clock_picker ? 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
             if (next == *cursor) return pressed != 0;
             *cursor = next;
@@ -185,7 +193,8 @@ void dc_value(char out[24], const dr_params *p, uint32_t parameter)
     case DR_DELAY: dc_number(out, p->delay * 100 / 32767, "%"); break;
     case DR_REVERB: dc_number(out, p->reverb * 100 / 32767, "%"); break;
     case DR_CLOCK:
-        if (p->loop_mode == DR_LOOP_TAPE) dc_number(out, dr_tape_rates[p->tape_clock] / 500, "K CLK");
+        if (p->shared_clock || p->loop_mode == DR_LOOP_TAPE)
+            dc_number(out, dr_tape_rates[p->tape_clock] / 500, "K CLK");
         else dc_number(out, p->clock_milli / 10, "%");
         break;
     case DR_TAPE_LENGTH: dc_number(out, p->tape_length, "%"); break;
@@ -196,9 +205,13 @@ void dc_value(char out[24], const dr_params *p, uint32_t parameter)
         while ((*out++ = *text++)) {}
         break;
     }
-    case DR_DELAY_TIME: dc_number(out, p->delay_ms * 1000 / p->clock_milli, " MS"); break;
+    case DR_DELAY_TIME: dc_number(out, p->shared_clock ?
+        p->delay_ms * (int32_t)DR_SHARED_REF / dr_tape_rates[p->tape_clock] :
+        p->delay_ms * 1000 / p->clock_milli, " MS"); break;
     case DR_DELAY_FEEDBACK: dc_number(out, p->feedback * 100 / 32768, "%"); break;
-    case DR_SLIP_TIME: dc_number(out, p->slip_ms * 1000 / p->clock_milli, " MS"); break;
+    case DR_SLIP_TIME: dc_number(out, p->shared_clock ?
+        p->slip_ms * (int32_t)DR_SHARED_REF / dr_tape_rates[p->tape_clock] :
+        p->slip_ms * 1000 / p->clock_milli, " MS"); break;
     case DR_SLIP_PITCH:
         if (p->slip_pitch < 0) dc_number(out, -p->slip_pitch - 1, " ST REV");
         else dc_number(out, p->slip_pitch, " ST FWD");

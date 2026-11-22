@@ -116,8 +116,22 @@ rate overwrites them; the display shows REFILLING and the target full window.
 Capturing during refill can preserve mixed-rate material. The frozen playback
 clock reinterprets stored samples without rewriting them or moving the cursor.
 Advanced displays the clock ratio relative to capture, independently of the
-Tape SPEED multiplier. The current milestone captures dry input and does not
-yet retime Delay, Slip, or reverb with Tape CLOCK.
+Tape SPEED multiplier.
+
+**Shared CLOCK** is the granular build's default. The same eleven positions
+control both loop engines and the wet engine. Grains and Tape share the same
+recent capture, including the active wet effect while listening. Turning
+CLOCK while frozen changes playback without rewriting the captured audio.
+The wet engine runs on the same stepped clock: turning it during an echo,
+Slip phrase or Baseline tail retimes the sound already in flight. At 32K the
+wet times match their nominal values; lower settings stretch them. Delay
+TIME still crossfades fixed taps. The dry output path stays at codec rate.
+
+Choose **Switches → Clock Mode → Legacy** to restore the previous behavior:
+Grains uses percentage steps and a fixed 1.49 s window; Tape retains its
+eleven recording steps, dry capture, and separate wet timing. Switching clock
+modes starts a fresh capture and is locked while frozen. These settings are
+volatile. Smooth, Half, Sync and overdub are still unavailable.
 
 High density/size may exhaust eight slots: new births are skipped, counted and
 shown as GRAIN LIMIT. There is no dynamic allocation or unbounded voice growth.

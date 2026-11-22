@@ -87,7 +87,7 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     }
     ds_rect(pixels, 12, 115, 216, 1, dim);
     for (uint32_t k = 0; k < DR_WAVE; k++) {
-        if (tape && k * 256u >= v->valid) break;
+        if ((tape || v->params.shared_clock) && k * 256u >= v->valid) break;
         int x = 12 + (int)(k * 216u / DR_WAVE);
         int height = (int)((uint32_t)v->peaks[k] * 30u / 32768u);
         ds_rect(pixels, x, 115 - height, 1, height * 2 + 1, dim);
@@ -131,7 +131,17 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     } else {
         ds_text(pixels, 12, 156, number, 1, mint);
         ds_text(pixels, 24, 156, "GRAINS", 1, mint);
-        ds_text(pixels, 142, 156, "1.49S MEMORY", 1, dim);
+        if (v->params.shared_clock) {
+            if (v->params.frozen && v->valid) {
+                dc_tape_ratio(value, v->params.tape_clock, v->tape_capture_clock);
+                if (v->tape_mixed) ds_text(pixels, 73, 156, "MIXED", 1, dim);
+            } else {
+                dc_tape_window(value, DR_CAPACITY, v->params.tape_clock);
+                if (!v->params.frozen && v->tape_fresh < DR_CAPACITY)
+                    ds_text(pixels, 73, 156, "REFILLING", 1, dim);
+            }
+            ds_text(pixels, 168, 156, value, 1, dim);
+        } else ds_text(pixels, 142, 156, "1.49S MEMORY", 1, dim);
     }
     ds_rect(pixels, 12, 171, 216, 1, dim);
     selected = dc_parameter(&v->params, selected);

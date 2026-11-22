@@ -31,7 +31,10 @@ PARA on Wet Mode to open the picker. Turn to choose **Baseline** (the
 default sound), **Delay**, or **Slip**, then press to apply. HOME cancels the
 picker. In the Pedal view, FX selects **TIME** and DLY selects **MODIFY**.
 In Delay they set echo spacing and feedback. In Slip they set snippet length
-and forward/reverse pitch. Other menu rows remain read-only; presets are Live only.
+and forward/reverse pitch. **Loop Mode** selects Grains or Tape. **Clock Mode**
+defaults to Shared: the same 2K–64K CLOCK changes capture length, loop playback,
+and wet timing. Choose Legacy while listening for the previous timing behavior.
+Routing remains unavailable and presets are Live only.
 
 The original float host prototype and browser study remain useful references.
 They use a different buffer/window/voice budget than the target build.

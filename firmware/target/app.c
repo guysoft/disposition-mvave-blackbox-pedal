@@ -237,6 +237,9 @@ static void dp_main(void)
     fm1_wdt_arm(0x0d);
     db_panel_init();
     dr_init(&engine);
+    dr_params startup = engine.params;
+    startup.shared_clock = DP_GRANULAR;
+    dr_configure(&engine, startup);
     dc_init(&panel, engine.params);
     panel.passthrough = !DP_GRANULAR;
     commands[0] = commands[1] = (da_command){.params = engine.params};

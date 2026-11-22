@@ -51,7 +51,7 @@ static void test_menu(void)
             pv_draw_panel(pixels, &snapshot, &state, state.passthrough);
             /* Mint selection marker must move to the selected row/bank. */
             int x = page == DC_DIPS_VIEW && row >= DC_DIP_BANK_SIZE ? 124 : 8;
-            uint32_t y = page == DC_SWITCHES_VIEW ? 27 + 35 * row :
+            uint32_t y = page == DC_SWITCHES_VIEW ? 25 + 30 * row :
                          45 + 15 * (row % DC_DIP_BANK_SIZE);
             assert(pixels[y * 240 + x] == 0xf69f);
             assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
@@ -223,6 +223,18 @@ int main(void)
     dc_tick(&state, 0, -3);
     dc_value(text, &state.params, dc_parameter(&state.params, state.selected));
     assert(!strcmp(text, "1X REV"));
+    press(&state, DC_RIGHT);
+    press(&state, DC_HOME);
+    assert(dc_tick(&state, 0, DC_CLOCK_ROW - DC_LOOP_ROW));
+    press(&state, DC_PUSH);
+    assert(state.clock_picker && state.clock_choice == 1);
+    dc_tick(&state, 0, -1);
+    press(&state, DC_PUSH);
+    assert(!state.clock_picker && state.params.shared_clock);
+    dc_value(text, &state.params, DR_CLOCK);
+    assert(!strcmp(text, "2K CLK"));
+    dc_value(text, &state.params, DR_DELAY_TIME);
+    assert(!strcmp(text, "2880 MS"));
     puts("Controls/UI: debounce, mapping, wet mode, footswitches, pixel guards PASS");
     return 0;
 }

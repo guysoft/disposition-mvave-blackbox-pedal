@@ -1,6 +1,19 @@
 # Progress
 
-## Tape CLOCK — offline validated
+## Shared CLOCK — offline validated
+
+- Shared is the granular boot default. Its eleven steps drive Grains, Tape,
+  the Baseline wet path, Delay, and Slip. Both loop modes share captured PCM;
+  Legacy restores the previous timing behavior. The dry bypass is unchanged.
+- Host tests cover all eleven clocks and an echo already in flight when
+  CLOCK changes. ASan/UBSan and both V17 offline validators passed at source
+  `bdcb9b3860faf314…`. Legacy Baseline, Delay, and Slip fixture WAVs match the
+  previous build byte for byte.
+- Read-only preflight matched the installed Tape build `8cdacaf56f3d4ace…`.
+  Shared CLOCK has not been flashed; hardware timing at the new top setting
+  still needs to be measured.
+
+## Tape CLOCK — installed on V17
 
 - Added Tape under Loop Mode with eleven capture rates and up to 32.77 s
   of dry mono history. Changing CLOCK while frozen retimes the existing
@@ -10,9 +23,16 @@
   original rate, reverse, and mixed-rate refill. Tests and sanitizers passed;
   existing Grains/Baseline, Delay and Slip renders remained byte-identical.
 - Both V17 packages passed offline validation at source `8cdacaf56f3d4ace…`.
-  Read-only preflight identified the healthy installed Slip build `f931830a…`.
-  Tape CLOCK was not flashed. The existing wet effects do not follow Tape
-  CLOCK yet; wet capture, overdub, Smooth, Half and Sync are deferred.
+  The first install attempt stopped before sending an update command because
+  ALSA could not open the MIDI port. A read-only check confirmed Slip
+  `f931830a…` was still running. A fresh, user-authorized attempt completed
+  both phases and read back the expected Tape CLOCK source.
+- The 10-second health check passed with zero faults, late blocks, or LCD
+  timeouts, and a maximum audio block of 570 µs. MASTER stayed at zero.
+  Evidence: `artifacts/runs/tape-clock-install-20261122-140108/`. Physical
+  Tape control and audio behavior have not yet been verified.
+- The existing wet effects do not follow Tape CLOCK yet; wet capture,
+  overdub, Smooth, Half and Sync are deferred.
 
 ## Slip mode — offline validated
 
