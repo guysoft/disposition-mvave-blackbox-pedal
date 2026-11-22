@@ -192,6 +192,67 @@ static void test_tape(void)
     assert(engine.params.loop_mode == DR_LOOP_TAPE);
 }
 
+static void test_shared_clock(void)
+{
+    for (uint32_t clock = 0; clock < DR_TAPE_CLOCKS; clock++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = p.bypass = 1;
+        p.tape_clock = (uint8_t)clock;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < DR_CODEC_RATE; i++)
+            assert(dr_audio_sample(&path, &engine, -8388608, 16384, 1) == -4194304);
+        assert(engine.valid == dr_tape_rates[clock]);
+        assert(engine.space_age == (engine.valid < 16384 ? engine.valid : 16384));
+        assert(engine.memory[0] == -32768 && engine.memory[engine.valid - 1u] == -32768);
+    }
+    dr_init(&engine);
+    dr_audio path = {0};
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    p.mix = 32767;
+    p.wet_mode = DR_WET_DELAY;
+    p.feedback = 0;
+    p.delay_ms = 100;
+    dr_configure(&engine, p);
+    while (!engine.delay_filled) dr_audio_sample(&path, &engine, 4096000, 16384, 1);
+    assert(engine.delay_length == 1600 && engine.memory[0] == 0);
+    p.tape_clock = 6; /* 32K → 16K after the impulse is already in the line. */
+    dr_configure(&engine, p);
+    assert(engine.delay_target == 1600 && engine.delay_filled == 1 && !engine.delay_fade);
+    uint32_t frames = 0;
+    while (frames < DR_CODEC_RATE && !dr_audio_sample(&path, &engine, 0, 16384, 1)) frames++;
+    assert(frames > DR_CODEC_RATE * 199u / 1000u && frames < DR_CODEC_RATE * 201u / 1000u);
+    assert(engine.memory[1600] > 0);
+    p.delay_ms = 120;
+    dr_configure(&engine, p);
+    assert(engine.delay_target == 1920 && engine.delay_length == 1600);
+    while (!engine.delay_fade) dr_audio_sample(&path, &engine, 0, 16384, 1);
+    uint32_t before = engine.valid;
+    p.loop_mode = DR_LOOP_TAPE;
+    dr_configure(&engine, p);
+    assert(engine.valid == before); /* shared PCM works in either loop engine */
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    p.tape_clock = 8;
+    p.shared_clock = 0;
+    dr_configure(&engine, p);
+    assert(engine.valid == before && engine.params.shared_clock);
+    p.shared_clock = 1;
+    p.frozen = 0;
+    p.wet_mode = DR_WET_SLIP;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < DR_CODEC_RATE / 8; i++) dr_audio_sample(&path, &engine, 100000, 0, 1);
+    before = engine.slip_filled;
+    assert(before > 1280);
+    p.tape_clock = 6;
+    dr_configure(&engine, p);
+    assert(engine.slip_filled == before);
+    for (uint32_t i = 0; i < DR_CODEC_RATE; i++) dr_audio_sample(&path, &engine, 0, 0, 1);
+    assert(engine.slip_filled == before + 8000);
+}
+
 int main(void)
 {
     assert(dr_rj24(0x00800000u) == -8388608);
@@ -259,6 +320,8 @@ int main(void)
     test_delay();
     test_slip();
     test_tape();
+    test_shared_clock();
+    puts("Shared CLOCK: all rates, dry bypass, in-flight echo, wet capture, Slip history PASS");
     puts("Tape: 11 capture rates, frozen pitch and period, reverse, refill, bypass PASS");
     puts("Slip: forward/reverse, semitone rate, ring wrap, overlap, mode isolation PASS");
     puts("Delay: impulse timing, feedback, fixed-tap transitions, capture, bypass PASS");

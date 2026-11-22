@@ -5,6 +5,7 @@
 
 #define DR_RATE 22059u            /* codec ~44117.6 Hz / 2 */
 #define DR_CODEC_RATE (2u * DR_RATE)
+#define DR_SHARED_REF 16000u
 #define DR_CAPACITY 32768u
 #define DR_MASK (DR_CAPACITY - 1u)
 #define DR_GRAINS 8u
@@ -32,7 +33,7 @@ typedef struct {
     int32_t delay_ms, feedback; /* base time and feedback Q15 (32768 = unity) */
     int32_t slip_ms, slip_pitch; /* -1 is reverse unison; 0 is forward unison */
     uint32_t wet_mode;
-    uint8_t loop_mode, tape_clock, tape_length, tape_speed;
+    uint8_t loop_mode, tape_clock, tape_length, tape_speed, shared_clock;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -45,12 +46,12 @@ typedef struct {
     dr_grain grains[DR_GRAINS];
     dr_params params;
     uint32_t write, valid, rng, serial, rejected, birth_phase, source_phase;
-    uint32_t delay_write, comb_write[4];
+    uint32_t delay_write, comb_write[4], space_age;
     uint32_t wet_delay_write, delay_length, delay_next, delay_target, delay_fade, delay_filled;
     uint32_t slip_write, slip_filled, slip_next;
     dr_grain slip_voices[2];
     int32_t comb_damp[4];
-    uint32_t prev_frozen, fade_remain;
+    uint32_t prev_frozen, fade_remain, fade_total;
     int16_t fade_anchor, last_out;
     uint32_t tape_tick, tape_fresh, tape_phase, tape_span;
     int32_t tape_sum, tape_step;
@@ -67,6 +68,9 @@ int32_t dr_gain24(int32_t sample, uint32_t gain);
 typedef struct {
     int16_t history[7], previous, current;
     uint32_t at, phase;
+    uint32_t shared_phase;
+    int32_t shared_sum;
+    uint8_t shared;
 } dr_audio;
 int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                         uint32_t gain, int granular);
