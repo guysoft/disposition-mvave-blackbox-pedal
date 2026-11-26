@@ -293,6 +293,10 @@ static void dp_main(void)
     dr_configure(&engine, startup);
     dc_init(&panel, engine.params);
     panel.passthrough = !DP_GRANULAR;
+    if (DP_GRANULAR) {
+        panel.view = DC_PEDAL_VIEW;
+        panel.selected = DR_DELAY;
+    }
     commands[0] = commands[1] = (da_command){.params = engine.params};
     usb_start(); /* MIDI/update interface before display and codec. */
     lcd_init();
