@@ -160,7 +160,16 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         /* Menu steps must not reach dc_adjust. */
         return pressed != 0;
     }
-    if (s->view == DC_PEDAL_VIEW) {
+    if (s->view == DC_ADVANCED_VIEW && s->params.shared_clock &&
+        s->params.loop_mode != DR_LOOP_GRAINS) {
+        for (uint32_t k = DC_FX; k <= DC_CAB; k++)
+            if (pressed & (1u << k)) s->selected = dc_panel_knobs[k - DC_FX];
+        if (pressed & (1u << DC_PUSH)) {
+            uint32_t i = 0;
+            while (i < DC_PANEL_KNOBS && dc_panel_knobs[i] != s->selected) i++;
+            s->selected = dc_panel_knobs[i < DC_PANEL_KNOBS ? (i + 1u) % DC_PANEL_KNOBS : 0];
+        }
+    } else if (s->view == DC_PEDAL_VIEW) {
         for (uint32_t k = DC_FX; k <= DC_CAB; k++) {
             if (pressed & (1u << k)) {
                 s->selected = dc_panel_knobs[k - DC_FX];
@@ -264,6 +273,8 @@ const char *dc_name(uint32_t parameter)
 
 const char *dc_help(const dr_params *params, uint32_t parameter)
 {
+    if (parameter == DR_MIX && params->loop_mode != DR_LOOP_GRAINS)
+        return "CLEAN INPUT VS LOOP AND WET";
     if (params->wet_mode == DR_WET_REVERB) {
         if (parameter == DR_DELAY) return "REVERB SIZE AND DECAY";
         if (parameter == DR_REVERB) return "REVERB SMEAR";

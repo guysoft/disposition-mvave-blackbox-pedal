@@ -56,7 +56,7 @@ void ds_snapshot(ds_view *view, const dr_engine *engine)
     view->params = engine->params;
     view->valid = engine->valid;
     view->write = engine->write;
-    if (engine->params.loop_mode == DR_LOOP_TAPE)
+    if (engine->params.loop_mode != DR_LOOP_GRAINS)
         view->source = (engine->write - engine->valid + engine->tape_phase / DR_CODEC_RATE) & DR_MASK;
     else
         view->source = engine->valid ? (engine->source_phase >> 16) % engine->valid : 0;
@@ -78,7 +78,7 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     ds_text(pixels, 154, 10, passthrough ? "PASSTHRU" : v->params.frozen ? "FROZEN" : "LISTENING", 1, violet);
     ds_rect(pixels, 10, 25, 220, 1, dim);
     int source = 12 + (int)(v->source * 216u / DR_CAPACITY);
-    int tape = v->params.loop_mode == DR_LOOP_TAPE;
+    int tape = v->params.loop_mode != DR_LOOP_GRAINS;
     int spread = (int)((uint32_t)v->params.spray_ms * DR_RATE / 1000u * 216u / DR_CAPACITY);
     for (int x = 12; !tape && x < 228; x++) {
         int distance = x - source;
@@ -120,9 +120,11 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
         ds_rect(pixels, 12 + (int)(v->write * 216u / DR_CAPACITY), 104, 1, 25, amber);
     char value[24], number[2] = {(char)('0' + count), 0};
     if (tape) {
-        ds_text(pixels, 12, 156, v->params.frozen ?
-                (v->tape_mixed ? "TAPE / MIXED" : "TAPE / CAPTURE") :
-                (v->tape_fresh < DR_CAPACITY ? "TAPE / REFILLING" : "TAPE / WINDOW"), 1, mint);
+        ds_text(pixels, 12, 156, v->params.loop_mode == DR_LOOP_ENV ? "ENV" :
+                v->params.loop_mode == DR_LOOP_STRETCH ? "STRETCH" : "TAPE", 1, mint);
+        ds_text(pixels, 60, 156, v->params.frozen ?
+                (v->tape_mixed ? "/ MIXED" : "/ CAPTURE") :
+                (v->tape_fresh < DR_CAPACITY ? "/ REFILLING" : "/ WINDOW"), 1, mint);
         if (!v->params.frozen || v->valid) {
             if (v->params.frozen)
                 dc_tape_ratio(value, v->params.tape_clock, v->tape_capture_clock);

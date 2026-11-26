@@ -68,11 +68,12 @@ Turn PARA to move the highlight up/down and press it to select. On the
 granular build, selecting Wet Mode opens a picker with Baseline, Delay and Slip.
 Turn to highlight a mode, then press to apply it. HOME cancels the picker
 without applying; otherwise it cycles pages. Read-only rows do not open a picker.
-The six parameter buttons select knobs in Pedal view but do not edit sound
-on the menu pages. A short PARA click cycles the knobs. Hold PARA for about
-450 ms, then turn to highlight a knob or mode switch and press to select.
-Turn and press again to apply a mode choice, or press HOME to cancel.
-MASTER is physical only; Routing remains editable on Switches.
+The pedal starts on Performance. A short PARA click cycles the six knobs,
+then Wet Mode, Route, and Loop Mode. Turning sets the focused control;
+the focused knob is yellow. Hold PARA for about 450 ms to jump to any
+control, then press to select. In a picker, turn and press to apply or
+press HOME to cancel. Routing is also editable from Switches. MASTER is
+physical only. The DIPs page is an unimplemented placeholder.
 
 The cyan Wet LED shows wet enable. The red Loop LED pulses on capture
 wraps and stays lit while held, with an extra on-screen halo pulse on Tape

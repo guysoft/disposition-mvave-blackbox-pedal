@@ -238,6 +238,21 @@ static void test_direct_panel(void)
     assert(state.selected == DR_DELAY);
     dc_tick(&state, 0, 1);
     assert(state.params.slip_ms == engine.params.slip_ms + 10);
+    press(&state, DC_CAB);
+    press(&state, DC_PUSH);
+    assert(state.panel_cursor == DC_PANEL_WET);
+    dc_tick(&state, 0, -2);
+    assert(state.params.wet_mode == DR_WET_REVERB);
+    press(&state, DC_PUSH);
+    assert(state.panel_cursor == DC_PANEL_ROUTE);
+    dc_tick(&state, 0, 2);
+    assert(state.params.routing == DR_ROUTE_LOOP);
+    press(&state, DC_PUSH);
+    assert(state.panel_cursor == DC_PANEL_LOOP);
+    dc_tick(&state, 0, -1);
+    assert(state.params.loop_mode == DR_LOOP_ENV && state.params.frozen);
+    press(&state, DC_PUSH);
+    assert(!state.panel_nav && state.selected == DR_DELAY);
 }
 
 int main(void)
