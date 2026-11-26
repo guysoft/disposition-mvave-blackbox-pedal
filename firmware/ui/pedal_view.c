@@ -251,9 +251,9 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
               cursor == DC_PANEL_WET ? col_ink : accents[0]);
     pv_toggle(pixels, 193, 135, "LOOP MODE", tape ? "TAPE" : "GRAINS", tape ? 1 : 0,
               cursor == DC_PANEL_LOOP ? col_ink : accents[2]);
-    pv_center(pixels, 120, 137, "ROUTE", dim);
-    pv_center(pixels, 120, 150, !passthrough && tape && view->params.shared_clock && view->params.routing < DR_ROUTES ?
-              pv_route_names[view->params.routing] : "N/A", accents[1]);
+    int routed = !passthrough && tape && view->params.shared_clock && view->params.routing < DR_ROUTES;
+    pv_toggle(pixels, 120, 135, "ROUTE", routed ? pv_route_names[view->params.routing] : "N/A",
+              routed ? view->params.routing : -1, cursor == DC_PANEL_ROUTE ? col_ink : accents[1]);
 
     char val[24];
     selected = dc_parameter(&view->params, selected);
@@ -263,11 +263,12 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     const char *help = dc_help(&view->params, selected);
     if (cursor >= 0) {
         if (cursor < DC_PANEL_KNOBS) name = dc_name(dc_parameter(&view->params, dc_panel_knobs[cursor]));
-        else name = cursor == DC_PANEL_WET ? "WET MODE" : "LOOP MODE";
+        else name = cursor == DC_PANEL_WET ? "WET MODE" : cursor == DC_PANEL_ROUTE ? "ROUTE" : "LOOP MODE";
         val[0] = '\0';
         help = passthrough && cursor >= DC_PANEL_KNOBS ? "UNAVAILABLE IN PASSTHROUGH" :
                cursor == DC_PANEL_LOOP && view->params.frozen ? "RELEASE CAPTURE TO CHANGE" :
-               "TURN TO MOVE / PRESS SELECT";
+               cursor == DC_PANEL_ROUTE && !routed ? "REQUIRES SHARED TAPE" :
+               panel->panel_nav == 2 ? "TURN TO SET / PRESS NEXT" : "TURN TO MOVE / PRESS SELECT";
     }
     pv_lettering(pixels, 17, 169, name, mint);
     int value_x = 17 + pv_lettering(0, 0, 0, name, mint) + 6;

@@ -100,7 +100,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         s->view = (uint8_t)((s->view + 1u) % DC_VIEWS);
         if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
     }
-    int panel_picker = s->view == DC_PEDAL_VIEW && (s->wet_picker || s->loop_picker);
+    int panel_picker = s->view == DC_PEDAL_VIEW && (s->wet_picker || s->route_picker || s->loop_picker);
     if (panel_picker || s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
         int switches = s->view == DC_SWITCHES_VIEW;
         uint8_t *row = switches ? &s->switch_row : &s->dip_row;
@@ -172,13 +172,22 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             uint32_t held = s->panel_hold;
             s->panel_hold = 0;
             if (!held || held >= DC_PANEL_HOLD) return 1;
-            if (s->panel_nav) {
+            if (s->panel_nav == 2) {
+                if (++s->panel_cursor == DC_PANEL_ITEMS) {
+                    s->panel_nav = 0;
+                    s->selected = dc_panel_knobs[0];
+                }
+            } else if (s->panel_nav) {
                 if (s->panel_cursor < DC_PANEL_KNOBS) {
                     s->selected = dc_panel_knobs[s->panel_cursor];
                     s->panel_nav = 0;
                 } else if (!s->passthrough && s->panel_cursor == DC_PANEL_WET) {
                     s->wet_choice = (uint8_t)s->params.wet_mode;
                     s->wet_picker = 1;
+                } else if (!s->passthrough && s->panel_cursor == DC_PANEL_ROUTE &&
+                           s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE) {
+                    s->route_choice = s->params.routing;
+                    s->route_picker = 1;
                 } else if (!s->passthrough && s->panel_cursor == DC_PANEL_LOOP && !s->params.frozen) {
                     s->loop_choice = s->params.loop_mode;
                     s->loop_picker = 1;
@@ -186,7 +195,11 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             } else {
                 for (uint32_t i = 0; i < DC_PANEL_KNOBS; i++)
                     if (s->selected == dc_panel_knobs[i]) {
-                        s->selected = dc_panel_knobs[(i + 1u) % DC_PANEL_KNOBS];
+                        if (i + 1u < DC_PANEL_KNOBS) s->selected = dc_panel_knobs[i + 1u];
+                        else {
+                            s->panel_nav = 2;
+                            s->panel_cursor = DC_PANEL_WET;
+                        }
                         return 1;
                     }
                 s->selected = dc_panel_knobs[0];
@@ -195,6 +208,17 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
         if (raw & push) return pressed != 0;
         if (s->panel_nav) {
+            if (s->panel_nav == 2) {
+                uint32_t cursor = s->panel_cursor;
+                encoder = dc_clamp(encoder, -DC_PANEL_ITEMS, DC_PANEL_ITEMS);
+                if (!s->passthrough && cursor == DC_PANEL_WET)
+                    s->params.wet_mode = (uint32_t)dc_clamp((int32_t)s->params.wet_mode + encoder, 0, DR_WET_MODES - 1);
+                else if (!s->passthrough && cursor == DC_PANEL_ROUTE && s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE)
+                    s->params.routing = (uint8_t)dc_clamp(s->params.routing + encoder, 0, DR_ROUTES - 1);
+                else if (!s->passthrough && cursor == DC_PANEL_LOOP && !s->params.frozen)
+                    s->params.loop_mode = (uint8_t)dc_clamp(s->params.loop_mode + encoder, 0, DR_LOOP_MODES - 1);
+                return pressed != 0 || encoder != 0;
+            }
             s->panel_cursor = (uint8_t)dc_clamp(s->panel_cursor + dc_clamp(encoder, -DC_PANEL_ITEMS, DC_PANEL_ITEMS),
                                                0, DC_PANEL_ITEMS - 1);
             return pressed != 0 || encoder != 0;

@@ -214,7 +214,7 @@ static void test_direct_panel(void)
     assert(state.params.wet_mode == DR_WET_BASELINE);
     press(&state, DC_PUSH);
     assert(!state.wet_picker && state.params.wet_mode == DR_WET_SLIP);
-    dc_tick(&state, 0, 1);
+    dc_tick(&state, 0, DC_PANEL_LOOP - DC_PANEL_WET);
     press(&state, DC_PUSH);
     assert(state.loop_picker);
     dc_tick(&state, 0, 1);
