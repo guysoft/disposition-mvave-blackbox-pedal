@@ -17,8 +17,13 @@ int main(int argc, char **argv)
 {
     dc_state panel = {.selected = DR_CLOCK};
     uint32_t wet = DR_WET_BASELINE;
+    int tape_preview = 0;
     if (argc == 4) {
         if (!strcmp(argv[3], "pedal")) panel.view = DC_PEDAL_VIEW;
+        if (!strcmp(argv[3], "tape-panel") || !strcmp(argv[3], "tape-pulse")) {
+            panel.view = DC_PEDAL_VIEW;
+            tape_preview = !strcmp(argv[3], "tape-pulse") ? 2 : 1;
+        }
         if (!strcmp(argv[3], "switches")) panel.view = DC_SWITCHES_VIEW;
         if (!strcmp(argv[3], "dips")) panel.view = DC_DIPS_VIEW;
         if (!strcmp(argv[3], "delay")) {
@@ -33,7 +38,7 @@ int main(int argc, char **argv)
         }
     }
     if (argc != 3 && (argc != 4 || panel.view == DC_ADVANCED_VIEW)) {
-        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|switches|dips|delay|slip|slip-reverse]\n", argv[0]);
+        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|tape-panel|tape-pulse|switches|dips|delay|slip|slip-reverse]\n", argv[0]);
         return 2;
     }
     FILE *wav = fopen(argv[1], "wb");
@@ -47,6 +52,15 @@ int main(int argc, char **argv)
     little(wav, DR_RATE * 4u, 4); little(wav, 2, 2); little(wav, 16, 2);
     fwrite("data", 1, 4, wav); little(wav, frames * 2u, 4);
     dr_init(&engine);
+    if (tape_preview) {
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.tape_clock = 5; /* 12K, noon */
+        p.tape_speed = 4; /* half-speed forward, noon */
+        p.wet_mode = DR_WET_DELAY;
+        dr_configure(&engine, p);
+    }
     if (wet != DR_WET_BASELINE) {
         dr_params p = engine.params;
         p.wet_mode = wet;
@@ -72,6 +86,8 @@ int main(int argc, char **argv)
     }
     ds_view view = {0};
     ds_snapshot(&view, &engine);
+    if (tape_preview == 2) view.loop_pulse = 1; /* illustrate the transient LED frame */
+    panel.params = engine.params;
     pv_draw_panel(pixels, &view, &panel, 0);
     fputs("P6\n240 240\n255\n", ppm);
     for (uint32_t i = 0; i < 240u * 240u; i++) {

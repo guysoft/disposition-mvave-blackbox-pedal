@@ -68,9 +68,20 @@ Turn PARA to move the highlight up/down and press it to select. On the
 granular build, selecting Wet Mode opens a picker with Baseline, Delay and Slip.
 Turn to highlight a mode, then press to apply it. HOME cancels the picker
 without applying; otherwise it cycles pages. Read-only rows do not open a picker.
-The six parameter buttons do
-not edit sound on the menu pages. The footswitches still control whole-effect
-bypass and capture/freeze. Presets remain Live;
+The six parameter buttons select knobs in Pedal view but do not edit sound
+on the menu pages. A short PARA click cycles the knobs. Hold PARA for about
+450 ms, then turn to highlight a knob or mode switch and press to select.
+Turn and press again to apply a mode choice, or press HOME to cancel.
+MASTER is physical only; Routing remains editable on Switches.
+
+The cyan Wet LED shows wet enable. The red Loop LED pulses on capture
+wraps and stays lit while held, with an extra on-screen halo pulse on Tape
+repeats. Held Grains has no repeat boundary. Granular V17 mirrors the two
+LEDs' on/off state to candidate FX and CAB button bits regardless of screen
+selection. The bit mapping is not hardware-confirmed.
+The LCD can combine several short cycles into one pulse; it isn't a beat clock.
+The left footswitch toggles only the wet return; the right still controls
+capture/freeze. Presets remain Live;
 there are no saved slots or save gestures. Unsupported functions are marked
 unavailable instead of showing a fake on/off position.
 

@@ -146,7 +146,7 @@ Physical controls:
 
 | Control | Action |
 | --- | --- |
-| Left footswitch | Whole digital effect bypass |
+| Left footswitch | Wet return on/off without stopping the loop (granular build) |
 | Right footswitch | Toggle freeze/listening |
 | HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
 | FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay/Slip) / Mix / Size |
@@ -174,8 +174,17 @@ USB MIDI M-UPGRADE framing; pure host codec in `tools/runtime_protocol.py`:
 - `0x62`: 32 raw source SHA-256 bytes.
 - `0x64`: input/output peak magnitudes, valid capture samples, rejected births,
   write index, selected parameter, MASTER gain Q15, freeze/bypass bits.
+- `0x68` SCREEN (added 2026-11-22): body `[op]` for op 0 freeze / op 2 release,
+  body `[1, index_lo, index_hi]` for op 1. Freeze/release replies carry
+  `[frozen, 240, 240, 16]`; a read returns 16 RGB565 pixels, little-endian, or a
+  `0x69` reply with a reason byte when the read is refused. Freezing stops
+  redrawing so a multi-reply read is one consistent frame; the lease expires
+  after 10 s without a request. `tools/screen_dump.py` assembles the 3,600
+  chunks into a PPM in about 5 s. Nothing is written, and the image is the
+  render buffer — not a readback of the physical LCD.
 
-Requests contain no body. This codec allowlists only these read-only commands.
+Requests contain no body apart from the screen op/index above. This codec
+allowlists only these read-only commands.
 It does not open a port or expose OTA/ROM/write messages. Synth remote-panel
 HELLO/Android parameter control is **not** implemented here.
 
@@ -260,3 +269,13 @@ DMA with stable boot/fault/deadline/LCD counters, supported flash, and near-zero
 MASTER gain. It reports physical LCD/audio as awaiting confirmation/unmeasured.
 It does not turn up the volume, play notes, declare analog audio passed or arm a
 subsequent installation.
+### Routing in Shared Tape
+
+Select **Switches → Routing**. With Tape held and the wet side on, **Input**
+feeds the wet effect from guitar and keeps Tape direct; **Both** feeds guitar
+and Tape into the effect; **Loop** feeds only Tape so the live guitar stays
+clean. Both and Loop replace the direct Tape return with the processed one,
+rather than playing an extra clean copy. MIX controls the combined returns.
+Turning wet off brings back direct Tape without releasing the capture.
+While listening, the wet effect uses guitar regardless of the selected route.
+Capture is still dry. Routing is unavailable in Grains and Legacy.

@@ -6,6 +6,8 @@ static int32_t dc_clamp(int32_t value, int32_t low, int32_t high)
     return value < low ? low : value > high ? high : value;
 }
 
+const uint8_t dc_panel_knobs[DC_PANEL_KNOBS] = {DR_DELAY, DR_MIX, DR_SIZE, DR_REVERB, DR_CLOCK, DR_SPRAY};
+
 void dc_init(dc_state *state, dr_params params)
 {
     *state = (dc_state){.params = params};
@@ -78,18 +80,28 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
     }
     uint16_t pressed = (uint16_t)(s->stable & ~old);
-    if (pressed & (1u << DC_LEFT)) s->params.bypass ^= 1u;
+    if (pressed & (1u << DC_LEFT)) {
+        if (s->passthrough) s->params.bypass ^= 1u;
+        else s->params.wet_off ^= 1u;
+    }
     if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
     if (pressed & (1u << DC_HOME)) {
-        if (s->wet_picker || s->loop_picker || s->clock_picker) {
+        s->panel_hold = 0;
+        if (s->wet_picker || s->route_picker || s->loop_picker || s->clock_picker) {
             s->wet_picker = s->loop_picker = s->clock_picker = 0;
+            s->route_picker = 0;
+            return 1;
+        }
+        if (s->panel_nav) {
+            s->panel_nav = 0;
             return 1;
         }
         uint8_t previous = s->view;
         s->view = (uint8_t)((s->view + 1u) % DC_VIEWS);
         if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
     }
-    if (s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
+    int panel_picker = s->view == DC_PEDAL_VIEW && (s->wet_picker || s->loop_picker);
+    if (panel_picker || s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
         int switches = s->view == DC_SWITCHES_VIEW;
         uint8_t *row = switches ? &s->switch_row : &s->dip_row;
         int32_t last = (switches ? DC_SWITCH_ROWS : DC_DIP_ROWS) - 1;
@@ -97,6 +109,9 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             if (s->wet_picker) {
                 s->params.wet_mode = s->wet_choice;
                 s->wet_picker = 0;
+            } else if (s->route_picker) {
+                s->params.routing = s->route_choice;
+                s->route_picker = 0;
             } else if (s->loop_picker) {
                 if (!s->params.frozen) s->params.loop_mode = s->loop_choice;
                 s->loop_picker = 0;
@@ -106,6 +121,10 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             } else if (switches && *row == DC_WET_ROW && !s->passthrough) {
                 s->wet_choice = (uint8_t)s->params.wet_mode;
                 s->wet_picker = 1;
+            } else if (switches && *row == DC_ROUTE_ROW && !s->passthrough &&
+                       s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE) {
+                s->route_choice = s->params.routing;
+                s->route_picker = 1;
             } else if (switches && *row == DC_LOOP_ROW && !s->passthrough && !s->params.frozen) {
                 s->loop_choice = s->params.loop_mode;
                 s->loop_picker = 1;
@@ -117,9 +136,10 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
         if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
             uint8_t *cursor = s->wet_picker ? &s->wet_choice : s->loop_picker ? &s->loop_choice :
-                              s->clock_picker ? &s->clock_choice : row;
+                              s->clock_picker ? &s->clock_choice :
+                              s->route_picker ? &s->route_choice : row;
             int32_t limit = s->wet_picker ? DR_WET_MODES - 1 : s->loop_picker ? DR_LOOP_MODES - 1 :
-                            s->clock_picker ? 1 : last;
+                            s->clock_picker ? 1 : s->route_picker ? DR_ROUTES - 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
             if (next == *cursor) return pressed != 0;
             *cursor = next;
@@ -129,14 +149,55 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         return pressed != 0;
     }
     if (s->view == DC_PEDAL_VIEW) {
-        static const uint8_t pedal[6] = {DR_DELAY, DR_MIX, DR_SIZE, DR_REVERB, DR_CLOCK, DR_SPRAY};
-        for (uint32_t k = DC_FX; k <= DC_CAB; k++)
-            if (pressed & (1u << k)) s->selected = pedal[k - DC_FX];
-        if (pressed & (1u << DC_PUSH)) {
-            /* Cycle pedal knobs in visual order, wrapping */
-            for (uint32_t i = 0; i < 6; i++) if (pedal[i] == s->selected) {
-                s->selected = pedal[(i + 1u) % 6u]; break;
+        for (uint32_t k = DC_FX; k <= DC_CAB; k++) {
+            if (pressed & (1u << k)) {
+                s->selected = dc_panel_knobs[k - DC_FX];
+                s->panel_nav = 0;
+                s->panel_hold = 0;
             }
+        }
+        const uint16_t push = 1u << DC_PUSH;
+        if (pressed & push) s->panel_hold = 1;
+        if (s->stable & push) {
+            if (s->panel_hold && s->panel_hold < DC_PANEL_HOLD &&
+                ++s->panel_hold == DC_PANEL_HOLD) {
+                s->panel_nav = 1;
+                s->panel_cursor = 0;
+                for (uint32_t i = 0; i < DC_PANEL_KNOBS; i++)
+                    if (s->selected == dc_panel_knobs[i]) s->panel_cursor = (uint8_t)i;
+            }
+            return 1;
+        }
+        if (old & push) {
+            uint32_t held = s->panel_hold;
+            s->panel_hold = 0;
+            if (!held || held >= DC_PANEL_HOLD) return 1;
+            if (s->panel_nav) {
+                if (s->panel_cursor < DC_PANEL_KNOBS) {
+                    s->selected = dc_panel_knobs[s->panel_cursor];
+                    s->panel_nav = 0;
+                } else if (!s->passthrough && s->panel_cursor == DC_PANEL_WET) {
+                    s->wet_choice = (uint8_t)s->params.wet_mode;
+                    s->wet_picker = 1;
+                } else if (!s->passthrough && s->panel_cursor == DC_PANEL_LOOP && !s->params.frozen) {
+                    s->loop_choice = s->params.loop_mode;
+                    s->loop_picker = 1;
+                }
+            } else {
+                for (uint32_t i = 0; i < DC_PANEL_KNOBS; i++)
+                    if (s->selected == dc_panel_knobs[i]) {
+                        s->selected = dc_panel_knobs[(i + 1u) % DC_PANEL_KNOBS];
+                        return 1;
+                    }
+                s->selected = dc_panel_knobs[0];
+            }
+            return 1;
+        }
+        if (raw & push) return pressed != 0;
+        if (s->panel_nav) {
+            s->panel_cursor = (uint8_t)dc_clamp(s->panel_cursor + dc_clamp(encoder, -DC_PANEL_ITEMS, DC_PANEL_ITEMS),
+                                               0, DC_PANEL_ITEMS - 1);
+            return pressed != 0 || encoder != 0;
         }
     } else {
         static const uint8_t select[6] = {DR_SIZE, DR_DENSITY, DR_SPRAY, DR_DELAY, DR_REVERB, DR_MIX};

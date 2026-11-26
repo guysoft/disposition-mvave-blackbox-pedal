@@ -19,6 +19,7 @@ int32_t dr_rj24(uint32_t word)
 
 #define DR_TAPE_RAMP 256u /* ~5.8 ms at codec rate */
 #define DR_GRAIN_RAMP (DR_TAPE_RAMP / 2u) /* legacy half-rate wet engine */
+#define DR_WET_RAMP 128u
 #define DR_TAP_FADE (DR_RATE * 20u / 1000u)
 #define DR_SLIP_FADE 48u
 const uint16_t dr_tape_rates[DR_TAPE_CLOCKS] = {
@@ -104,6 +105,8 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.clock_milli = p.clock_milli < 750 ? 500 : p.clock_milli > 1500 ? 2000 : 1000;
     p.frozen = p.frozen != 0;
     p.bypass = p.bypass != 0;
+    p.wet_off = p.wet_off != 0;
+    if (p.routing >= DR_ROUTES) p.routing = DR_ROUTE_INPUT;
     engine->tape_rising = p.frozen;
     /* Keep PCM frozen until the last release-ramp sample has played. */
     if (engine->params.loop_mode == DR_LOOP_TAPE && engine->tape_level)
@@ -160,6 +163,7 @@ void dr_init(dr_engine *engine)
     uint8_t *bytes = (uint8_t *)engine;
     for (uint32_t i = 0; i < sizeof(*engine); i++) bytes[i] = 0;
     engine->rng = 0x4453504eu;
+    engine->wet_level = DR_WET_RAMP;
     engine->source_phase = (DR_CAPACITY / 2u) << 16;
     engine->birth_phase = DR_RATE * 1000u;
     dr_configure(engine, (dr_params){
@@ -316,8 +320,14 @@ static void dr_capture(dr_engine *engine, int16_t captured)
     if (magnitude > engine->peaks[bin]) engine->peaks[bin] = (uint16_t)magnitude;
     engine->memory[engine->write] = captured;
     engine->write = (engine->write + 1u) & DR_MASK;
+    if (!engine->write) engine->loop_cycles++;
     if (engine->valid < DR_CAPACITY) engine->valid++;
     if (engine->tape_fresh < DR_CAPACITY) engine->tape_fresh++;
+}
+
+static uint16_t dr_ramp(uint16_t value, uint16_t target)
+{
+    return value < target ? value + 1u : value > target ? value - 1u : value;
 }
 
 int16_t dr_process(dr_engine *engine, int16_t input)
@@ -330,7 +340,7 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int32_t dry = (int32_t)input * (32767 - engine->params.mix);
     int tape = engine->params.loop_mode == DR_LOOP_TAPE;
     if ((shared || !tape) && !engine->params.frozen) {
-        int16_t captured = !shared && separate_wet && !engine->params.bypass ?
+        int16_t captured = !shared && separate_wet && !engine->params.bypass && !engine->params.wet_off ?
             dr_sat((dry + live_wet * engine->params.mix) / 32768) : input;
         dr_capture(engine, captured);
     }
@@ -378,6 +388,9 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int32_t mixed = (dry + wet / 8 * engine->params.mix) / 32768;
     int32_t effected = separate_wet ? mixed + live_wet * engine->params.mix / 32768 :
                                      dr_space(engine, mixed);
+    engine->wet_level = dr_ramp(engine->wet_level, engine->params.wet_off ? 0 : DR_WET_RAMP);
+    if (engine->wet_level != DR_WET_RAMP)
+        effected = mixed + (effected - mixed) * engine->wet_level / (int32_t)DR_WET_RAMP;
     return shared ? dr_sat(effected - dry / 32768) :
            engine->params.bypass ? input : dr_sat(effected);
 }
@@ -422,12 +435,38 @@ static int32_t dr_tape_play(dr_engine *e)
     int32_t b = e->memory[(oldest + next) & DR_MASK];
     int32_t phase = (int32_t)e->tape_phase + e->tape_step;
     if (phase < 0 || phase >= (int32_t)e->tape_span) {
+        e->loop_cycles++;
         phase %= (int32_t)e->tape_span;
         if (phase < 0) phase += (int32_t)e->tape_span;
     }
     e->tape_phase = (uint32_t)phase;
     int32_t sample = a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
     return sample * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
+}
+
+static int32_t dr_tape_dry_restore(const dr_engine *e)
+{
+    /* With no return audible, MIX must not turn the live input down. */
+    uint32_t wet = e->wet_level * (DR_TAPE_RAMP / DR_WET_RAMP);
+    uint32_t active = wet > e->tape_level ? wet : e->tape_level;
+    return e->params.mix * (int32_t)(DR_TAPE_RAMP - active) / (int32_t)DR_TAPE_RAMP;
+}
+
+static int32_t dr_mix24(int32_t input, int32_t gain)
+{
+    return input / 32768 * gain + input % 32768 * gain / 32768;
+}
+
+static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry, int32_t tape)
+{
+    if (!e->params.frozen) dr_capture(e, dry);
+    int16_t feed = dr_sat(((int32_t)dry * a->route_input + tape * a->route_loop) /
+                          (int32_t)DR_TAPE_RAMP);
+    int32_t wet = e->params.wet_mode == DR_WET_DELAY ? dr_delay_echo(e, feed) :
+                  e->params.wet_mode == DR_WET_SLIP ? dr_slip(e, feed) :
+                  dr_space(e, feed) - feed;
+    e->wet_level = dr_ramp(e->wet_level, e->params.wet_off ? 0 : DR_WET_RAMP);
+    return dr_sat(wet * e->wet_level / (int32_t)DR_WET_RAMP);
 }
 
 int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
@@ -437,10 +476,22 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
     int32_t output = input;
     if (granular) {
         if (audio->shared != engine->params.shared_clock) {
-            *audio = (dr_audio){.shared = engine->params.shared_clock};
+            *audio = (dr_audio){.shared = engine->params.shared_clock, .route_input = DR_TAPE_RAMP};
         }
         if (audio->shared) {
             int16_t sample;
+            int is_tape = engine->params.loop_mode == DR_LOOP_TAPE;
+            int32_t tape = 0;
+            if (is_tape) {
+                int playing = engine->params.frozen && engine->tape_span;
+                if (playing) tape = dr_tape_play(engine);
+                uint8_t route = playing ? engine->params.routing : DR_ROUTE_INPUT;
+                audio->route_input = dr_ramp(audio->route_input, route == DR_ROUTE_LOOP ? 0 : DR_TAPE_RAMP);
+                audio->route_loop = dr_ramp(audio->route_loop, route == DR_ROUTE_INPUT ? 0 : DR_TAPE_RAMP);
+            } else {
+                audio->route_input = DR_TAPE_RAMP;
+                audio->route_loop = 0;
+            }
             uint32_t rate = dr_tape_rates[engine->params.tape_clock];
             if (engine->reset_clock_input) {
                 audio->shared_phase = 0;
@@ -450,16 +501,23 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
             if (dr_clock_input(&audio->shared_phase, &audio->shared_sum, rate,
                                (int16_t)(input / 256), &sample)) {
                 audio->previous = audio->current;
-                audio->current = dr_process(engine, sample);
+                audio->current = is_tape ? dr_routed_tape_tick(engine, audio, sample, tape) :
+                                           dr_process(engine, sample);
             }
             int32_t wet = audio->previous + (audio->current - audio->previous) *
                           (int32_t)(audio->shared_phase >> 1) / (int32_t)DR_RATE;
-            if (engine->params.loop_mode == DR_LOOP_TAPE && engine->params.frozen)
-                wet += dr_tape_play(engine) * engine->params.mix / 32768;
             if (!engine->params.bypass) {
-                int32_t dry = input / 32768 * (32767 - engine->params.mix) +
-                              input % 32768 * (32767 - engine->params.mix) / 32768;
-                output = dry + wet * 256;
+                int32_t dry = 32767 - engine->params.mix;
+                if (is_tape) {
+                    int32_t wet_loop = audio->route_loop * engine->wet_level / (int32_t)DR_WET_RAMP;
+                    int32_t direct = tape * ((int32_t)DR_TAPE_RAMP - wet_loop) / (int32_t)DR_TAPE_RAMP;
+                    wet = (wet + direct) * engine->params.mix / 32768;
+                    dry += dr_tape_dry_restore(engine);
+                    /* Loop-only routes the captured phrase, not the live guitar. */
+                    dry += (32767 - dry) * ((int32_t)DR_TAPE_RAMP - audio->route_input) *
+                           engine->wet_level / (int32_t)(DR_TAPE_RAMP * DR_WET_RAMP);
+                }
+                output = dr_mix24(input, dry) + wet * 256;
             }
             return dr_gain24(output, gain);
         }
@@ -483,7 +541,11 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                                     (int16_t)(input / 256), &sample))
                 dr_capture(engine, sample);
         }
-        if (!engine->params.bypass) output = wet * 256;
+        if (!engine->params.bypass) {
+            output = wet * 256;
+            if (engine->params.loop_mode == DR_LOOP_TAPE)
+                output += dr_mix24(input, dr_tape_dry_restore(engine));
+        }
         audio->phase ^= 1u;
     }
     return dr_gain24(output, gain);

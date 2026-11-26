@@ -47,6 +47,8 @@ static int32_t tx[2u * DA_WORDS] __attribute__((aligned(4)));
 static volatile int32_t rx[2u * DA_WORDS] __attribute__((aligned(4)));
 static ds_view views[2], screen_view;
 static volatile uint32_t published, audio_on, audio_fault, audio_blocks, audio_late, audio_max;
+static volatile uint32_t screen_frozen;
+static uint32_t screen_lease_ms;
 static uint32_t audio_half, audio_pending, input_peak, output_peak;
 static uint32_t previous_tick;
 static dr_audio audio_path;
@@ -188,9 +190,58 @@ static void ota_commit(const uint8_t *parm)
 
 /* Read-only diagnostics in M-UPGRADE framing: no parameter or storage writes.
  * 0x60: eight little-endian u32 fields; 0x62: 32 raw source-SHA256 bytes;
- * 0x64: peaks, capture state and memory statistics. */
+ * 0x64: peaks, capture state and memory statistics.
+ * 0x68 SCREEN: op 0 freeze, 1 read 16 pixels at index, 2 release. Freezing stops
+ * redrawing so a multi-reply read is one consistent frame; it expires by itself.
+ * Replies: 0x68 with 4 geometry bytes (freeze/release) or 32 pixel bytes (read),
+ * 0x69 with a reason byte when the read is refused. Nothing is written. */
+#define DP_SCREEN_CHUNK 16u
+#define DP_SCREEN_PIXELS (240u * 240u)
+#define DP_SCREEN_LEASE_MS 10000u
+
+static void dp_screen_command(uint32_t n)
+{
+    const uint8_t *a = ota_dec + 6;
+    uint8_t body[32] = {0};
+    uint32_t op = n ? a[0] : 0xFFu;
+    if (op == 0u && n == 1u) {
+        screen_frozen = 1;
+        screen_lease_ms = dp_now_ms();
+        body[0] = 1u; body[1] = 240u; body[2] = 240u; body[3] = DP_SCREEN_CHUNK;
+        ota_send_msg(0x68, body, 4);
+    } else if (op == 2u && n == 1u) {
+        screen_frozen = 0;
+        body[0] = 0u; body[1] = 240u; body[2] = 240u; body[3] = DP_SCREEN_CHUNK;
+        ota_send_msg(0x68, body, 4);
+    } else if (op == 1u && n == 3u) {
+        uint32_t index = (uint32_t)a[1] | (uint32_t)a[2] << 8;
+        if (!screen_frozen || (index % DP_SCREEN_CHUNK) ||
+            index + DP_SCREEN_CHUNK > DP_SCREEN_PIXELS) {
+            body[0] = 2u;                            /* not frozen, or outside the frame */
+            ota_send_msg(0x69, body, 1);
+            return;
+        }
+        screen_lease_ms = dp_now_ms();               /* streaming renews the lease */
+        for (uint32_t i = 0; i < DP_SCREEN_CHUNK; i++) {
+            uint16_t wire = framebuffer[index + i];
+            uint16_t color = (uint16_t)((wire << 8) | (wire >> 8)); /* wire order -> RGB565 */
+            body[i * 2u] = (uint8_t)color;
+            body[i * 2u + 1u] = (uint8_t)(color >> 8);
+        }
+        ota_send_msg(0x68, body, DP_SCREEN_CHUNK * 2u);
+    } else {
+        body[0] = 3u;                                /* unknown op/argument shape */
+        ota_send_msg(0x69, body, 1);
+    }
+}
+
 static void dp_diagnostics(uint32_t decoded)
 {
+    if (decoded < 7u) return;
+    if (ota_dec[2] == 0x68u) {
+        dp_screen_command(decoded - 7u);
+        return;
+    }
     if (decoded != 7u) return;
     uint8_t body[32];
     if (ota_dec[2] == 0x60u) {
@@ -246,6 +297,7 @@ static void dp_main(void)
     usb_start(); /* MIDI/update interface before display and codec. */
     lcd_init();
     lcd_sync();
+    if (DP_GRANULAR) db_led_init();
     flash_supported = bb_flash_supported(FL_FAR(fl_jedec_ram)());
     int32_t master = fm1_adc_read(FM1_ADC_MASTER);
     if (master >= 0) commands[0].gain = commands[1].gain = (uint32_t)(master * master) / 64u;
@@ -263,8 +315,12 @@ static void dp_main(void)
     int display_failed = 0;
     uint16_t ladder = 0;
     uint32_t gain = commands[0].gain;
+    uint32_t seen_loop_cycles = 0, loop_pulse_start = 0u - 310u;
+    uint8_t loop_pulse = 0;
+    uint8_t led_mask = 0;
     for (;;) {
         uint32_t ms = dp_now_ms();
+        if (screen_frozen && ms - screen_lease_ms > DP_SCREEN_LEASE_MS) screen_frozen = 0;
         dp_usb_poll(); usb_retry(ms);
         mi_r = mi_w; /* Notes are not pedal parameter commands. */
         dp_diagnostics(ota_service());
@@ -295,6 +351,23 @@ static void dp_main(void)
             commands[next] = (da_command){.params = panel.params, .gain = gain};
             RING_PUBLISH(); command_slot = next;
         }
+        if (DP_GRANULAR) {
+            const ds_view *status = &views[published & 1u];
+            uint32_t cycles = status->loop_cycles;
+            /* Give the LCD a frame to show each phase of the pulse. */
+            if (cycles != seen_loop_cycles && ms - loop_pulse_start >= 310u) {
+                seen_loop_cycles = cycles;
+                loop_pulse_start = ms;
+            }
+            loop_pulse = ms - loop_pulse_start < 180u;
+            unsigned leds = ds_status_leds(&status->params, audio_on && !audio_fault, loop_pulse);
+            uint8_t mask = (leds & DS_LED_WET ? DB_LED_FX : 0u) |
+                           (leds & DS_LED_LOOP ? DB_LED_CAB : 0u);
+            if (mask != led_mask) {
+                db_led_write(mask);
+                led_mask = mask;
+            }
+        }
         /* Full frame ~77 ms at 12 MHz, in four-row DMA strips. Never modify the
          * framebuffer while its transfer is active; USB/audio run between strips. */
         if (display_failed) continue;
@@ -311,9 +384,10 @@ static void dp_main(void)
             lcd_blit(0, row, 240, 4, framebuffer + row * 240u);
             dma_started = ms;
             row += 4;
-        } else if (ms - last_frame >= 120u) {
+        } else if (!screen_frozen && ms - last_frame >= 120u) {
             last_frame = ms;
             dp_read_snapshot();
+            screen_view.loop_pulse = loop_pulse;
             pv_draw_panel(framebuffer, &screen_view, &panel, !DP_GRANULAR);
             row = 0;
         }

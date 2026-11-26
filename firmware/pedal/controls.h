@@ -6,16 +6,21 @@ enum { DC_HOME, DC_FX, DC_AMP, DC_MOD, DC_DLY, DC_REV, DC_CAB,
        DC_LEFT, DC_RIGHT, DC_PUSH, DC_KEYS };
 enum { DC_ADVANCED_VIEW, DC_PEDAL_VIEW, DC_SWITCHES_VIEW, DC_DIPS_VIEW, DC_VIEWS };
 enum { DC_SWITCH_ROWS = 5, DC_DIP_BANK_SIZE = 8, DC_DIP_ROWS = 2 * DC_DIP_BANK_SIZE };
-enum { DC_WET_ROW = 0, DC_LOOP_ROW = 2, DC_CLOCK_ROW = 4 };
+enum { DC_WET_ROW = 0, DC_ROUTE_ROW = 1, DC_LOOP_ROW = 2, DC_CLOCK_ROW = 4 };
+enum { DC_PANEL_KNOBS = 6, DC_PANEL_WET = DC_PANEL_KNOBS, DC_PANEL_LOOP, DC_PANEL_ITEMS, DC_PANEL_HOLD = 450 };
 typedef struct {
     dr_params params;
     uint16_t stable, candidate;
     uint8_t debounce[DC_KEYS], selected;
     uint8_t view, switch_row, dip_row, passthrough;
     uint8_t wet_picker, wet_choice;
+    uint8_t route_picker, route_choice;
     uint8_t loop_picker, loop_choice;
     uint8_t clock_picker, clock_choice;
+    uint8_t panel_nav, panel_cursor;
+    uint16_t panel_hold;
 } dc_state;
+extern const uint8_t dc_panel_knobs[DC_PANEL_KNOBS];
 void dc_init(dc_state *state, dr_params params);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
 uint32_t dc_parameter(const dr_params *params, uint32_t slot);

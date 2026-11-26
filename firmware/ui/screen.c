@@ -61,6 +61,7 @@ void ds_snapshot(ds_view *view, const dr_engine *engine)
     else
         view->source = engine->valid ? (engine->source_phase >> 16) % engine->valid : 0;
     view->tape_fresh = engine->tape_fresh;
+    view->loop_cycles = engine->loop_cycles;
     view->tape_capture_clock = engine->tape_capture_clock;
     view->tape_mixed = engine->tape_mixed;
     view->rejected = engine->rejected;
@@ -149,7 +150,7 @@ void ds_draw(uint16_t *pixels, const ds_view *v, uint32_t selected, int passthro
     dc_value(value, &v->params, selected);
     ds_text(pixels, 96, 176, value, 2, ink);
     ds_text(pixels, 12, 198, dc_help(&v->params, selected), 1, ink);
-    ds_text(pixels, 12, 222, v->params.bypass ? "FX OFF" : "FX ON", 1, mint);
+    ds_text(pixels, 12, 222, v->params.bypass || passthrough || v->params.wet_off ? "WET OFF" : "WET ON", 1, mint);
     ds_text(pixels, 156, 222, v->params.frozen ? "RELEASE" : "CAPTURE", 1, violet);
     if (v->input_peak >= 0x7f0000u) ds_text(pixels, 12, 31, "INPUT CLIP", 1, red);
     else if (v->rejected) ds_text(pixels, 12, 31, "GRAIN LIMIT", 1, amber);

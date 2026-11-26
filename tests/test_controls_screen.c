@@ -130,6 +130,107 @@ static void test_wet_mode(void)
     assert(dc_parameter(&state.params, state.selected) == DR_REVERB);
 }
 
+static void test_dial_positions(void)
+{
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    int last = -1;
+    for (uint32_t i = 0; i < DR_TAPE_CLOCKS; i++) {
+        p.tape_clock = (uint8_t)i;
+        int pos = pv_dial_position(DR_CLOCK, &p);
+        assert(pos > last && pos <= 128);
+        if (dr_tape_rates[i] == 6000) assert(pos == 64);
+        else assert(pos != 64);
+        last = pos;
+    }
+    assert(last == 128);
+    p.tape_speed = 4;
+    assert(pv_dial_position(DR_TAPE_SPEED, &p) == 64);
+    p.tape_speed = 5;
+    assert(pv_dial_position(DR_TAPE_SPEED, &p) > 64);
+    p.tape_clock = 0;
+    ds_view view = {.params = p};
+    const uint16_t pointer = 0x5def, red = 0x86f9; /* LCD wire order */
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(guarded[1 + 117 * 240 + 110] == pointer);
+    uint16_t bevel = guarded[1 + 97 * 240 + 113];
+    view.params.tape_clock = 5;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(guarded[1 + 93 * 240 + 120] == pointer); /* straight up at 12K */
+    assert(guarded[1 + 117 * 240 + 110] != pointer);
+    view.params.tape_clock = DR_TAPE_CLOCKS - 1;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(guarded[1 + 117 * 240 + 130] == pointer);
+    assert(guarded[1 + 97 * 240 + 113] == bevel);
+    assert(guarded[1 + 202 * 240 + 47] == 0xff27);
+    assert(guarded[1 + 202 * 240 + 193] != red);
+    view.params.wet_off = 1;
+    view.loop_pulse = 1;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(guarded[1 + 202 * 240 + 47] != 0xff27);
+    assert(guarded[1 + 202 * 240 + 193] == red);
+    view.params.frozen = 1;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    uint16_t repeat_halo = guarded[1 + 202 * 240 + 200];
+    view.loop_pulse = 0;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(guarded[1 + 202 * 240 + 193] == red);
+    assert(guarded[1 + 202 * 240 + 200] != repeat_halo);
+    assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
+}
+
+static void test_simultaneous_stomps(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    for (uint32_t i = 0; i < 32; i++)
+        dc_tick(&state, (1u << DC_LEFT) | (1u << DC_RIGHT), 0);
+    assert(state.params.wet_off && state.params.frozen && !state.params.bypass);
+}
+
+static void test_direct_panel(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    press(&state, DC_HOME);
+    press(&state, DC_FX);
+    press(&state, DC_PUSH);
+    assert(state.selected == DR_MIX && !state.panel_nav);
+    press(&state, DC_REV);
+    assert(state.selected == DR_CLOCK);
+    for (uint32_t i = 0; i < DC_PANEL_HOLD + 20u; i++) dc_tick(&state, 1u << DC_PUSH, 1);
+    for (uint32_t i = 0; i < 11u; i++) dc_tick(&state, 0, 0);
+    assert(state.panel_nav && state.panel_cursor == 4);
+    assert(state.params.clock_milli == engine.params.clock_milli);
+    dc_tick(&state, 0, DC_PANEL_WET - 4);
+    assert(state.panel_nav && state.panel_cursor == DC_PANEL_WET);
+    press(&state, DC_PUSH);
+    assert(state.wet_picker && state.view == DC_PEDAL_VIEW);
+    dc_tick(&state, 0, DR_WET_SLIP);
+    press(&state, DC_HOME);
+    assert(!state.wet_picker && state.panel_nav && state.params.wet_mode == DR_WET_BASELINE);
+    press(&state, DC_PUSH);
+    dc_tick(&state, 0, DR_WET_SLIP);
+    assert(state.params.wet_mode == DR_WET_BASELINE);
+    press(&state, DC_PUSH);
+    assert(!state.wet_picker && state.params.wet_mode == DR_WET_SLIP);
+    dc_tick(&state, 0, 1);
+    press(&state, DC_PUSH);
+    assert(state.loop_picker);
+    dc_tick(&state, 0, 1);
+    press(&state, DC_PUSH);
+    assert(!state.loop_picker && state.params.loop_mode == DR_LOOP_TAPE);
+    press(&state, DC_RIGHT);
+    press(&state, DC_PUSH);
+    assert(!state.loop_picker && state.params.frozen);
+    press(&state, DC_HOME);
+    assert(!state.panel_nav && state.view == DC_PEDAL_VIEW);
+    press(&state, DC_FX);
+    assert(state.selected == DR_DELAY);
+    dc_tick(&state, 0, 1);
+    assert(state.params.slip_ms == engine.params.slip_ms + 10);
+}
+
 int main(void)
 {
     dr_init(&engine);
@@ -138,11 +239,11 @@ int main(void)
     press(&state, DC_RIGHT);
     assert(state.params.frozen && !state.params.bypass);
     press(&state, DC_LEFT);
-    assert(state.params.frozen && state.params.bypass);
+    assert(state.params.frozen && state.params.wet_off && !state.params.bypass);
     press(&state, DC_HOME);
     assert(state.view == DC_PEDAL_VIEW);
     press(&state, DC_LEFT);
-    assert(!state.params.bypass);
+    assert(!state.params.wet_off && !state.params.bypass);
     press(&state, DC_HOME);
     assert(state.view == DC_SWITCHES_VIEW);
     press(&state, DC_HOME);
@@ -174,6 +275,9 @@ int main(void)
     ds_draw(guarded + 1, &view, DR_CLOCK, 1);
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
     test_menu();
+    test_dial_positions();
+    test_simultaneous_stomps();
+    test_direct_panel();
     test_wet_mode();
     dc_init(&state, engine.params);
     press(&state, DC_HOME);
@@ -231,6 +335,16 @@ int main(void)
     dc_tick(&state, 0, -1);
     press(&state, DC_PUSH);
     assert(!state.clock_picker && state.params.shared_clock);
+    assert(dc_tick(&state, 0, DC_ROUTE_ROW - DC_CLOCK_ROW));
+    press(&state, DC_PUSH);
+    assert(state.route_picker && state.route_choice == DR_ROUTE_INPUT);
+    assert(dc_tick(&state, 0, 2) && state.route_choice == DR_ROUTE_LOOP);
+    press(&state, DC_HOME);
+    assert(!state.route_picker && state.params.routing == DR_ROUTE_INPUT);
+    press(&state, DC_PUSH);
+    assert(dc_tick(&state, 0, 2));
+    press(&state, DC_PUSH);
+    assert(!state.route_picker && state.params.routing == DR_ROUTE_LOOP);
     dc_value(text, &state.params, DR_CLOCK);
     assert(!strcmp(text, "2K CLK"));
     dc_value(text, &state.params, DR_DELAY_TIME);

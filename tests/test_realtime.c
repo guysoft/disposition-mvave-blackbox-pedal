@@ -366,6 +366,79 @@ static void test_capture_switch(void)
     }
 }
 
+static void test_wet_switch_and_cycles(void)
+{
+    for (uint32_t shared = 0; shared <= 1; shared++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = (uint8_t)shared;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_DELAY;
+        p.wet_off = 1;
+        p.mix = 32767;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < 3u * DR_CODEC_RATE; i++)
+            dr_audio_sample(&path, &engine, 4096000, 16384, 1);
+        assert(engine.loop_cycles == 1u && engine.valid == DR_CAPACITY);
+        assert(dr_audio_sample(&path, &engine, 4096000, 16384, 1) > 2000000);
+        p.frozen = 1;
+        dr_configure(&engine, p);
+        uint32_t write = engine.write;
+        for (uint32_t i = 0; i < 3u * DR_CODEC_RATE; i++)
+            dr_audio_sample(&path, &engine, 0, 16384, 1);
+        assert(engine.loop_cycles == 2u && engine.write == write);
+        assert(dr_audio_sample(&path, &engine, 0, 16384, 1) > 2000000);
+        p.wet_off = 0;
+        dr_configure(&engine, p);
+        assert(engine.params.frozen && engine.write == write);
+    }
+}
+
+static void test_tape_routing(void)
+{
+    for (uint8_t route = DR_ROUTE_INPUT; route < DR_ROUTES; route++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_DELAY;
+        p.delay_ms = DR_DELAY_MIN_MS;
+        p.feedback = 0;
+        p.mix = 32767;
+        p.routing = route;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
+            dr_audio_sample(&path, &engine, 4096 * 256, 16384, 1);
+        assert(engine.memory[0] == 4096 && engine.memory[engine.valid - 1u] == 4096);
+        p.frozen = 1;
+        dr_configure(&engine, p);
+        int32_t out = 0;
+        for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
+            out = dr_audio_sample(&path, &engine, 8192 * 256, 16384, 1);
+        int32_t feed = route == DR_ROUTE_LOOP ? 4096 : route == DR_ROUTE_BOTH ? 12288 : 8192;
+        assert(engine.wet_history[(engine.wet_delay_write - 1u) & 16383u] == feed);
+        assert(out == dr_gain24(12287 * 256 - (route == DR_ROUTE_LOOP ? 64 : 0), 16384));
+        /* On Loop-only, a new note appears immediately at full dry gain,
+         * and never enters the Delay line. */
+        if (route == DR_ROUTE_LOOP) {
+            int32_t changed = dr_audio_sample(&path, &engine, 4096 * 256, 16384, 1);
+            assert(out - changed == dr_gain24(4096 * 256 - 32, 16384));
+        }
+        p.mix = 0;
+        dr_configure(&engine, p);
+        assert(dr_audio_sample(&path, &engine, 8192 * 256, 16384, 1) ==
+               dr_gain24(8192 * 256 - 64, 16384));
+        p.mix = 32767;
+        p.wet_off = 1;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
+            out = dr_audio_sample(&path, &engine, 0, 16384, 1);
+        assert(out == dr_gain24(4095 * 256, 16384) && engine.params.frozen);
+    }
+}
+
 int main(void)
 {
     assert(dr_rj24(0x00800000u) == -8388608);
@@ -436,6 +509,9 @@ int main(void)
     test_shared_clock();
     test_shared_grains();
     test_capture_switch();
+    test_wet_switch_and_cycles();
+    test_tape_routing();
+    puts("Wet switch: independent Tape playback, dry return, capture/playback cycle counters PASS");
     puts("Capture switch: bounded Tape edges, rapid reversals, dry continuity PASS");
     puts("Shared CLOCK: live grains, frozen retime, clean refill, in-flight echo, Slip history PASS");
     puts("Tape: 11 capture rates, frozen pitch and period, reverse, refill, bypass PASS");

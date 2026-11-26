@@ -1,5 +1,25 @@
 # Progress
 
+## Screen readback diagnostic — installed and hardware-read on V17
+
+- Added read-only diagnostic `0x68` SCREEN: freeze, read 16 RGB565 pixels at a
+  time, release. It copies the same 240x240 `framebuffer` the LCD is blitted
+  from; freezing skips redraws so a 3,600-reply read is one consistent frame,
+  and the lease expires by itself after 10 s. No flash, settings, sample or OTA
+  command is involved.
+- Host codec extended in `tools/runtime_protocol.py` (typed requests and
+  decoders, refusals as `0x69`), new `tools/screen_dump.py` writer, and
+  scripted-peer tests in `tests/test_runtime_protocol.py` plus
+  `tests/test_screen_dump.py`. 60 host tests, the C suites and the preview test
+  pass; the offline package and loader validators passed for the new source.
+- Supervised install verified source `b294aadc4ccfce50…`, mode granular,
+  boots 6→7, fault=0, late=0, LCD timeouts=0, max block 482 µs. Two captures
+  after the update completed in 5.2 s each and the pedal stayed fault-free;
+  the two frames differ slightly because the meter is live.
+- The image is the render buffer, not a photographed LCD: contrast, backlight
+  and panel ageing are still unmeasured. Evidence:
+  `artifacts/runs/screen-readback-install-20261122-231822/`.
+
 ## Shared CLOCK capture correction — installed on V17
 
 - Shared Grains plays while listening again. Both shared loop modes capture
