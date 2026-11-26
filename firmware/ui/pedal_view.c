@@ -228,7 +228,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     pv_lettering(pixels, 228 - pv_lettering(0, 0, 0, title, ink), 12, title, ink);
     pv_rect(pixels, 12, 24, 216, 1, PV_RGB(86,48,113));
     pv_center(pixels, 47, 30, "WET", accents[0]);
-    pv_center(pixels, 120, 30, view->params.shared_clock ? "SHARED" : "LEGACY", accents[1]);
+    pv_center(pixels, 120, 30, "SHARED", accents[1]);
     pv_center(pixels, 193, 30, "LOOP", accents[2]);
 
     for (int i = 0; i < DC_PANEL_KNOBS; i++) {
@@ -311,7 +311,6 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         {"ROUTING", "INPUT / BOTH / LOOP", "REQUIRES SHARED TAPE"},
         {"LOOP MODE", "GRAINS / TAPE", "SWITCHING STARTS NEW CAPTURE"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
-        {"CLOCK MODE", "SHARED / LEGACY", "SWITCHING STARTS NEW CAPTURE"},
     };
     for (uint32_t i = 0; i < DC_SWITCH_ROWS; i++) {
         int y = 29 + (int)i * 30;
@@ -322,75 +321,34 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         pv_text(pixels, 15, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
         int wet = i == DC_WET_ROW && !passthrough;
         int loop = i == DC_LOOP_ROW && !passthrough;
-        int clock = i == DC_CLOCK_ROW && !passthrough;
         int route = i == DC_ROUTE_ROW && !passthrough &&
                     panel->params.shared_clock && panel->params.loop_mode == DR_LOOP_TAPE;
         pv_text(pixels, 15, y + 13, rows[i].positions, 1, col_dim);
         const char *active = pv_wet_names[mode < DR_WET_MODES ? mode : DR_WET_BASELINE];
         pv_text(pixels, i == 3 ? 202 : 160, y, wet ? active : loop ?
                 (panel->params.loop_mode == DR_LOOP_TAPE ? "TAPE" : "GRAINS") :
-                clock ? (panel->params.shared_clock ? "SHARED" : "LEGACY") :
                 route ? pv_route_names[panel->params.routing] :
-                i == 3 ? "LIVE" : "UNAVAILABLE", 1, wet || loop || clock || route || i == 3 ? col_mint : col_amb);
+                i == 3 ? "LIVE" : "UNAVAILABLE", 1, wet || loop || route || i == 3 ? col_mint : col_amb);
         if (i == selected) pv_text(pixels, 8, 184,
-                (i == DC_WET_ROW || i == DC_LOOP_ROW || i == DC_CLOCK_ROW) && passthrough ?
-                "UNAVAILABLE IN PASSTHROUGH" : (loop || clock) && panel->params.frozen ?
+                (i == DC_WET_ROW || i == DC_LOOP_ROW) && passthrough ?
+                "UNAVAILABLE IN PASSTHROUGH" : loop && panel->params.frozen ?
                 "RELEASE CAPTURE TO CHANGE" : loop && panel->params.shared_clock ?
                 "SHARED CLOCK KEEPS CAPTURE" : route ? "APPLIES WITH WET AND LOOP ON" :
                 rows[i].note, 1, col_ink);
     }
 }
 
-static void pv_dips(uint16_t *pixels, uint32_t selected)
-{
-    static const struct { const char *name, *note; } rows[DC_DIP_ROWS] = {
-        {"TIME", "AUTOMATE WET TIME"},
-        {"MOD WET", "AUTOMATE WET MODIFY"},
-        {"CLOCK", "AUTOMATE CLOCK"},
-        {"MOD LOOP", "AUTOMATE LOOP MODIFY"},
-        {"LENGTH", "AUTOMATE LOOP LENGTH"},
-        {"BOUNCE", "CONTINUOUS OR ONE-SHOT RAMP"},
-        {"SWEEP", "RANGE TOWARD BOTTOM OR TOP"},
-        {"POLARITY", "NORMAL OR REVERSE EXP/CV"},
-        {"CLASSIC", "LEGACY SOUND AND RESPONSE"},
-        {"MISO", "MONO IN / STEREO OUT"},
-        {"SPREAD", "MODE-SPECIFIC STEREO"},
-        {"DRY KILL", "REMOVE DRY EVEN IN BYPASS"},
-        {"TRAILS", "WET TAILS AFTER BYPASS"},
-        {"LATCH", "LATCH FOOTSWITCH HOLD ACTIONS"},
-        {"NO DUB", "ZERO LOOP OVERDUB FEEDBACK"},
-        {"SMOOTH", "CONTINUOUS CLOCK ADJUSTMENT"},
-    };
-    pv_text(pixels, 8, 29, "CONTROL", 1, col_vio);
-    pv_text(pixels, 124, 29, "CUSTOMIZE", 1, col_vio);
-    for (uint32_t i = 0; i < DC_DIP_ROWS; i++) {
-        int x = i < DC_DIP_BANK_SIZE ? 8 : 124;
-        int y = 48 + (int)(i % DC_DIP_BANK_SIZE) * 15;
-        if (i == selected) {
-            pv_rect(pixels, x, y - 3, 108, 13, 0x2129);
-            pv_rect(pixels, x, y - 3, 2, 13, col_mint);
-        }
-        pv_text(pixels, x + 6, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
-        pv_text(pixels, x + 89, y, "--", 1, col_amb);
-        if (i == selected) pv_text(pixels, 8, 184, rows[i].note, 1, col_ink);
-    }
-    pv_text(pixels, 8, 170, "-- UNAVAILABLE", 1, col_amb);
-}
-
 static void pv_picker(uint16_t *pixels, const dc_state *panel)
 {
     static const char *const loop_names[] = {"GRAINS", "TAPE"};
-    static const char *const clock_names[] = {"SHARED", "LEGACY"};
     int loop = panel->loop_picker;
-    int clock = panel->clock_picker;
     int route = panel->route_picker;
-    const char *const *names = clock ? clock_names : loop ? loop_names : route ? pv_route_names : pv_wet_names;
-    uint32_t count = clock ? 2 : loop ? DR_LOOP_MODES : route ? DR_ROUTES : DR_WET_MODES;
-    uint32_t choice = clock ? panel->clock_choice : loop ? panel->loop_choice :
+    const char *const *names = loop ? loop_names : route ? pv_route_names : pv_wet_names;
+    uint32_t count = loop ? DR_LOOP_MODES : route ? DR_ROUTES : DR_WET_MODES;
+    uint32_t choice = loop ? panel->loop_choice :
                       route ? panel->route_choice : panel->wet_choice;
-    uint32_t active = clock ? !panel->params.shared_clock :
-                      loop ? panel->params.loop_mode : route ? panel->params.routing : panel->params.wet_mode;
-    pv_text(pixels, 8, 32, clock ? "SELECT CLOCK MODE" : loop ? "SELECT LOOP MODE" :
+    uint32_t active = loop ? panel->params.loop_mode : route ? panel->params.routing : panel->params.wet_mode;
+    pv_text(pixels, 8, 32, loop ? "SELECT LOOP MODE" :
             route ? "SELECT ROUTING" : "SELECT WET MODE", 2, col_ink);
     for (uint32_t mode = 0; mode < count; mode++) {
         int y = 65 + (int)mode * 36;
@@ -404,15 +362,14 @@ static void pv_picker(uint16_t *pixels, const dc_state *panel)
         if (mode == active)
             pv_text(pixels, 184, y + 3, "ACTIVE", 1, col_dim);
     }
-    pv_text(pixels, 8, 176, clock ? "SWITCHING STARTS NEW CAPTURE" :
-            loop ? "ENV AND STRETCH UNAVAILABLE" : route ? "APPLIES WITH WET AND LOOP ON" :
+    pv_text(pixels, 8, 176, loop ? "ENV AND STRETCH UNAVAILABLE" : route ? "APPLIES WITH WET AND LOOP ON" :
             "REVERB UNAVAILABLE", 1, col_amb);
 }
 
 void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel, int passthrough)
 {
     int on_panel = panel->view == DC_PEDAL_VIEW;
-    int picker = panel->wet_picker || panel->loop_picker || panel->clock_picker || panel->route_picker;
+    int picker = panel->wet_picker || panel->loop_picker || panel->route_picker;
     if (on_panel && !picker) {
         pv_draw_performance(pixels, view, panel, passthrough);
     } else if (on_panel || panel->view == DC_SWITCHES_VIEW || panel->view == DC_DIPS_VIEW) {
@@ -420,17 +377,17 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         int editable = !dips && !passthrough && (panel->switch_row == DC_WET_ROW ||
                        (panel->switch_row == DC_ROUTE_ROW && panel->params.shared_clock &&
                         panel->params.loop_mode == DR_LOOP_TAPE) ||
-                       ((panel->switch_row == DC_LOOP_ROW || panel->switch_row == DC_CLOCK_ROW) &&
+                       (panel->switch_row == DC_LOOP_ROW &&
                         !panel->params.frozen));
         for (uint32_t i = 0; i < 240u*240u; i++) pixels[i] = pv_wire(col_bg);
         pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
         pv_text(pixels, 164, 8, on_panel ? "PEDAL" : dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
         pv_rect(pixels, 8, 18, 224, 1, col_dim);
         if (picker) pv_picker(pixels, panel);
-        else if (dips) pv_dips(pixels, panel->dip_row);
+        else if (dips) pv_text(pixels, 12, 104, "NOT IMPLEMENTED YET", 2, col_amb);
         else pv_switches(pixels, panel, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);
-        pv_text(pixels, 8, 206, picker ? "PARA TURN CHOOSE / PRESS APPLY" :
+        if (!dips) pv_text(pixels, 8, 206, picker ? "PARA TURN CHOOSE / PRESS APPLY" :
                 editable ?
                 "PARA TURN MOVE / PRESS SELECT" : "PARA TURN MOVE / READ ONLY", 1, col_dim);
         pv_text(pixels, 8, 222, picker ? "HOME CANCEL" :

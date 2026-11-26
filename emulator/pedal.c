@@ -31,6 +31,9 @@ uint32_t emu_view(void) { return state.panel.view; }
 void emu_init(void)
 {
     dr_init(&engine);
+    dr_params startup = engine.params;
+    startup.shared_clock = 1;
+    dr_configure(&engine, startup);
     audio = (dr_audio){0};
     dc_init(&state.panel, engine.params);
     state.panel.view = DC_PEDAL_VIEW;

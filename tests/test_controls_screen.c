@@ -35,8 +35,17 @@ static void test_menu(void)
 
     for (uint32_t page = DC_SWITCHES_VIEW; page <= DC_DIPS_VIEW; page++) {
         assert(state.view == page);
-        uint32_t rows = page == DC_SWITCHES_VIEW ? DC_SWITCH_ROWS : DC_DIP_ROWS;
-        uint8_t *cursor = page == DC_SWITCHES_VIEW ? &state.switch_row : &state.dip_row;
+        if (page == DC_DIPS_VIEW) {
+            assert(!dc_tick(&state, 0, INT32_MAX));
+            press(&state, DC_PUSH);
+            assert(!memcmp(&state.params, &saved, sizeof saved));
+            pv_draw_panel(pixels, &snapshot, &state, state.passthrough);
+            assert(pixels[104 * 240 + 12] == 0x20fd);
+            press(&state, DC_HOME);
+            continue;
+        }
+        uint32_t rows = DC_SWITCH_ROWS;
+        uint8_t *cursor = &state.switch_row;
         assert(!dc_tick(&state, 0, -1));
         assert(dc_tick(&state, 0, INT32_MAX) && *cursor == rows - 1);
         assert(!dc_tick(&state, 0, 1));
@@ -49,11 +58,7 @@ static void test_menu(void)
             assert(state.selected == DR_SPRAY);
             assert(!memcmp(&state.params, &saved, sizeof saved));
             pv_draw_panel(pixels, &snapshot, &state, state.passthrough);
-            /* Mint selection marker must move to the selected row/bank. */
-            int x = page == DC_DIPS_VIEW && row >= DC_DIP_BANK_SIZE ? 124 : 8;
-            uint32_t y = page == DC_SWITCHES_VIEW ? 25 + 30 * row :
-                         45 + 15 * (row % DC_DIP_BANK_SIZE);
-            assert(pixels[y * 240 + x] == 0xf69f);
+            assert(pixels[(25 + 30 * row) * 240 + 8] == 0xf69f);
             assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
             if (row + 1 < rows) assert(dc_tick(&state, 0, 1));
         }
@@ -72,7 +77,7 @@ static void test_menu(void)
     press(&state, DC_HOME);
     assert(state.view == DC_SWITCHES_VIEW && state.switch_row == 1);
     press(&state, DC_HOME);
-    assert(state.view == DC_DIPS_VIEW && state.dip_row == 1);
+    assert(state.view == DC_DIPS_VIEW);
 }
 
 static void test_wet_mode(void)
@@ -220,6 +225,7 @@ static void test_direct_panel(void)
     dc_tick(&state, 0, 1);
     press(&state, DC_PUSH);
     assert(!state.loop_picker && state.params.loop_mode == DR_LOOP_TAPE);
+    state.params.shared_clock = 1;
     press(&state, DC_RIGHT);
     press(&state, DC_PUSH);
     assert(!state.loop_picker && state.params.frozen);
@@ -329,13 +335,8 @@ int main(void)
     assert(!strcmp(text, "1X REV"));
     press(&state, DC_RIGHT);
     press(&state, DC_HOME);
-    assert(dc_tick(&state, 0, DC_CLOCK_ROW - DC_LOOP_ROW));
-    press(&state, DC_PUSH);
-    assert(state.clock_picker && state.clock_choice == 1);
-    dc_tick(&state, 0, -1);
-    press(&state, DC_PUSH);
-    assert(!state.clock_picker && state.params.shared_clock);
-    assert(dc_tick(&state, 0, DC_ROUTE_ROW - DC_CLOCK_ROW));
+    state.params.shared_clock = 1;
+    assert(dc_tick(&state, 0, DC_ROUTE_ROW - DC_LOOP_ROW));
     press(&state, DC_PUSH);
     assert(state.route_picker && state.route_choice == DR_ROUTE_INPUT);
     assert(dc_tick(&state, 0, 2) && state.route_choice == DR_ROUTE_LOOP);

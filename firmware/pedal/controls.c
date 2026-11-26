@@ -87,8 +87,8 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
     if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
     if (pressed & (1u << DC_HOME)) {
         s->panel_hold = 0;
-        if (s->wet_picker || s->route_picker || s->loop_picker || s->clock_picker) {
-            s->wet_picker = s->loop_picker = s->clock_picker = 0;
+        if (s->wet_picker || s->route_picker || s->loop_picker) {
+            s->wet_picker = s->loop_picker = 0;
             s->route_picker = 0;
             return 1;
         }
@@ -101,10 +101,11 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
     }
     int panel_picker = s->view == DC_PEDAL_VIEW && (s->wet_picker || s->route_picker || s->loop_picker);
-    if (panel_picker || s->view == DC_SWITCHES_VIEW || s->view == DC_DIPS_VIEW) {
+    if (s->view == DC_DIPS_VIEW) return pressed != 0;
+    if (panel_picker || s->view == DC_SWITCHES_VIEW) {
         int switches = s->view == DC_SWITCHES_VIEW;
-        uint8_t *row = switches ? &s->switch_row : &s->dip_row;
-        int32_t last = (switches ? DC_SWITCH_ROWS : DC_DIP_ROWS) - 1;
+        uint8_t *row = &s->switch_row;
+        int32_t last = DC_SWITCH_ROWS - 1;
         if (pressed & (1u << DC_PUSH)) {
             if (s->wet_picker) {
                 s->params.wet_mode = s->wet_choice;
@@ -115,9 +116,6 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             } else if (s->loop_picker) {
                 if (!s->params.frozen) s->params.loop_mode = s->loop_choice;
                 s->loop_picker = 0;
-            } else if (s->clock_picker) {
-                if (!s->params.frozen) s->params.shared_clock = s->clock_choice == 0;
-                s->clock_picker = 0;
             } else if (switches && *row == DC_WET_ROW && !s->passthrough) {
                 s->wet_choice = (uint8_t)s->params.wet_mode;
                 s->wet_picker = 1;
@@ -128,18 +126,14 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             } else if (switches && *row == DC_LOOP_ROW && !s->passthrough && !s->params.frozen) {
                 s->loop_choice = s->params.loop_mode;
                 s->loop_picker = 1;
-            } else if (switches && *row == DC_CLOCK_ROW && !s->passthrough && !s->params.frozen) {
-                s->clock_choice = s->params.shared_clock ? 0 : 1;
-                s->clock_picker = 1;
             }
             return 1;
         }
         if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
             uint8_t *cursor = s->wet_picker ? &s->wet_choice : s->loop_picker ? &s->loop_choice :
-                              s->clock_picker ? &s->clock_choice :
                               s->route_picker ? &s->route_choice : row;
             int32_t limit = s->wet_picker ? DR_WET_MODES - 1 : s->loop_picker ? DR_LOOP_MODES - 1 :
-                            s->clock_picker ? 1 : s->route_picker ? DR_ROUTES - 1 : last;
+                            s->route_picker ? DR_ROUTES - 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
             if (next == *cursor) return pressed != 0;
             *cursor = next;
