@@ -7,6 +7,11 @@ static int32_t dc_clamp(int32_t value, int32_t low, int32_t high)
 }
 
 const uint8_t dc_panel_knobs[DC_PANEL_KNOBS] = {DR_DELAY, DR_MIX, DR_SIZE, DR_REVERB, DR_CLOCK, DR_SPRAY};
+static const uint8_t dc_wet_modes[] = {DR_WET_REVERB, DR_WET_DELAY, DR_WET_SLIP};
+uint32_t dc_wet_index(uint32_t mode)
+{
+    return mode == DR_WET_DELAY || mode == DR_WET_SLIP ? mode : 0;
+}
 
 void dc_init(dc_state *state, dr_params params)
 {
@@ -108,7 +113,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         int32_t last = DC_SWITCH_ROWS - 1;
         if (pressed & (1u << DC_PUSH)) {
             if (s->wet_picker) {
-                s->params.wet_mode = s->wet_choice;
+                s->params.wet_mode = s->params.shared_clock ? dc_wet_modes[s->wet_choice] : s->wet_choice;
                 s->wet_picker = 0;
             } else if (s->route_picker) {
                 s->params.routing = s->route_choice;
@@ -117,7 +122,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                 if (!s->params.frozen) s->params.loop_mode = s->loop_choice;
                 s->loop_picker = 0;
             } else if (switches && *row == DC_WET_ROW && !s->passthrough) {
-                s->wet_choice = (uint8_t)s->params.wet_mode;
+                s->wet_choice = (uint8_t)dc_wet_index(s->params.wet_mode);
                 s->wet_picker = 1;
             } else if (switches && *row == DC_ROUTE_ROW && !s->passthrough &&
                        s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE) {
@@ -132,7 +137,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
             uint8_t *cursor = s->wet_picker ? &s->wet_choice : s->loop_picker ? &s->loop_choice :
                               s->route_picker ? &s->route_choice : row;
-            int32_t limit = s->wet_picker ? DR_WET_MODES - 1 : s->loop_picker ? DR_LOOP_MODES - 1 :
+            int32_t limit = s->wet_picker ? 2 : s->loop_picker ? DR_LOOP_MODES - 1 :
                             s->route_picker ? DR_ROUTES - 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
             if (next == *cursor) return pressed != 0;
@@ -176,7 +181,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                     s->selected = dc_panel_knobs[s->panel_cursor];
                     s->panel_nav = 0;
                 } else if (!s->passthrough && s->panel_cursor == DC_PANEL_WET) {
-                    s->wet_choice = (uint8_t)s->params.wet_mode;
+                    s->wet_choice = (uint8_t)dc_wet_index(s->params.wet_mode);
                     s->wet_picker = 1;
                 } else if (!s->passthrough && s->panel_cursor == DC_PANEL_ROUTE &&
                            s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE) {
@@ -205,8 +210,10 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             if (s->panel_nav == 2) {
                 uint32_t cursor = s->panel_cursor;
                 encoder = dc_clamp(encoder, -DC_PANEL_ITEMS, DC_PANEL_ITEMS);
-                if (!s->passthrough && cursor == DC_PANEL_WET)
-                    s->params.wet_mode = (uint32_t)dc_clamp((int32_t)s->params.wet_mode + encoder, 0, DR_WET_MODES - 1);
+                if (!s->passthrough && cursor == DC_PANEL_WET && encoder) {
+                    uint32_t choice = (uint32_t)dc_clamp((int32_t)dc_wet_index(s->params.wet_mode) + encoder, 0, 2);
+                    s->params.wet_mode = s->params.shared_clock ? dc_wet_modes[choice] : choice;
+                }
                 else if (!s->passthrough && cursor == DC_PANEL_ROUTE && s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE)
                     s->params.routing = (uint8_t)dc_clamp(s->params.routing + encoder, 0, DR_ROUTES - 1);
                 else if (!s->passthrough && cursor == DC_PANEL_LOOP && !s->params.frozen)
@@ -237,6 +244,10 @@ const char *dc_name(uint32_t parameter)
 
 const char *dc_help(const dr_params *params, uint32_t parameter)
 {
+    if (params->wet_mode == DR_WET_REVERB) {
+        if (parameter == DR_DELAY) return "REVERB SIZE AND DECAY";
+        if (parameter == DR_REVERB) return "REVERB SMEAR";
+    }
     if (parameter == DR_CLOCK && params->shared_clock)
         return params->frozen ? "RETIME CAPTURE AND WET FX" : "NEW RATE STARTS NEW CAPTURE";
     static const char *const help[] = {

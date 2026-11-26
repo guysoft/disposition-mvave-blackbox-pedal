@@ -33,6 +33,7 @@ void emu_init(void)
     dr_init(&engine);
     dr_params startup = engine.params;
     startup.shared_clock = 1;
+    startup.wet_mode = DR_WET_REVERB;
     dr_configure(&engine, startup);
     audio = (dr_audio){0};
     dc_init(&state.panel, engine.params);

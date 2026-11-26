@@ -129,6 +129,10 @@ void dr_configure(dr_engine *engine, dr_params p)
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
     }
     if (p.wet_mode >= DR_WET_MODES) p.wet_mode = DR_WET_BASELINE;
+    if (p.wet_mode == DR_WET_REVERB && engine->params.wet_mode != p.wet_mode) {
+        engine->space_age = 0;
+        for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
+    }
     p.delay_ms = dr_limit(p.delay_ms, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
     p.feedback = dr_limit(p.feedback, 0, 32768);
     p.slip_ms = dr_limit(p.slip_ms, DR_SLIP_MIN_MS, DR_SLIP_MAX_MS);
@@ -237,6 +241,25 @@ static int32_t dr_space(dr_engine *engine, int32_t input)
     return feed + (tail / 4) * engine->params.reverb / 32768;
 }
 
+static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
+{
+    static const uint16_t lengths[] = {421, 619, 887, 1223};
+    int32_t tail = 0;
+    int32_t feedback = 15500 + e->params.delay / 2;
+    int32_t smear = 8192 + e->params.reverb;
+    for (uint32_t k = 0; k < 4; k++) {
+        uint32_t length = lengths[k] + lengths[k] * (uint32_t)e->params.delay / 24576u;
+        uint32_t at = e->comb_write[k];
+        int32_t tap = e->space_age >= length ? e->comb[k][(at - length) & 4095u] : 0;
+        e->comb_damp[k] += (tap - e->comb_damp[k]) * (40960 - smear) / 65536;
+        e->comb[k][at] = dr_sat(input / 2 + e->comb_damp[k] * feedback / 32768);
+        e->comb_write[k] = (at + 1) & 4095u;
+        tail += tap;
+    }
+    if (e->space_age < 4096u) e->space_age++;
+    return tail / 4;
+}
+
 static int32_t dr_delay_tap(const dr_engine *engine, uint32_t length)
 {
     return length <= engine->delay_filled ?
@@ -336,7 +359,8 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     uint32_t mode = engine->params.wet_mode;
     int separate_wet = mode != DR_WET_BASELINE;
     int32_t live_wet = mode == DR_WET_SLIP ? dr_slip(engine, input) :
-                       mode == DR_WET_DELAY ? dr_delay_echo(engine, input) : 0;
+                       mode == DR_WET_DELAY ? dr_delay_echo(engine, input) :
+                       mode == DR_WET_REVERB ? dr_wet_reverb(engine, input) : 0;
     int32_t dry = (int32_t)input * (32767 - engine->params.mix);
     int tape = engine->params.loop_mode == DR_LOOP_TAPE;
     if ((shared || !tape) && !engine->params.frozen) {
@@ -470,6 +494,7 @@ static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry,
                           (int32_t)DR_TAPE_RAMP);
     int32_t wet = e->params.wet_mode == DR_WET_DELAY ? dr_delay_echo(e, feed) :
                   e->params.wet_mode == DR_WET_SLIP ? dr_slip(e, feed) :
+                  e->params.wet_mode == DR_WET_REVERB ? dr_wet_reverb(e, feed) :
                   dr_space(e, feed) - feed;
     e->wet_level = dr_ramp(e->wet_level, e->params.wet_off ? 0 : DR_WET_RAMP);
     return dr_sat(wet * e->wet_level / (int32_t)DR_WET_RAMP);

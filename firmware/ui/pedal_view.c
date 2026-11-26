@@ -181,7 +181,8 @@ static void draw_knob(uint16_t *px, int cx, int cy, int pos, int selected, uint1
     pv_rect(px, cx - 1, cy - 1, 2, 2, selected ? PV_RGB(210,164,60) : PV_RGB(210,103,156));
 }
 
-static const char *const pv_wet_names[DR_WET_MODES] = {"BASELINE", "DELAY", "SLIP"};
+static const char *const pv_wet_names[DR_WET_MODES] = {"BASELINE", "DELAY", "SLIP", "REVERB"};
+static const char *const pv_shared_wet_names[] = {"REVERB", "DELAY", "SLIP"};
 static const char *const pv_route_names[DR_ROUTES] = {"INPUT", "BOTH", "LOOP"};
 
 static void pv_toggle(uint16_t *px, int x, int y, const char *title, const char *value,
@@ -247,7 +248,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     }
 
     const char *wet_name = wet < DR_WET_MODES ? pv_wet_names[wet] : "UNKNOWN";
-    pv_toggle(pixels, 47, 135, "WET MODE", wet_name, (int)wet,
+    pv_toggle(pixels, 47, 135, "WET MODE", wet_name, (int)dc_wet_index(wet),
               cursor == DC_PANEL_WET ? col_ink : accents[0]);
     pv_toggle(pixels, 193, 135, "LOOP MODE", tape ? "TAPE" : "GRAINS", tape ? 1 : 0,
               cursor == DC_PANEL_LOOP ? col_ink : accents[2]);
@@ -307,7 +308,7 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
     uint32_t selected = panel->switch_row;
     uint32_t mode = panel->params.wet_mode;
     static const struct { const char *name, *positions, *note; } rows[DC_SWITCH_ROWS] = {
-        {"WET MODE", "BASELINE / DELAY / SLIP", "REVERB UNAVAILABLE"},
+        {"WET MODE", "REVERB / DELAY / SLIP", "TIME AND MODIFY ON PEDAL"},
         {"ROUTING", "INPUT / BOTH / LOOP", "REQUIRES SHARED TAPE"},
         {"LOOP MODE", "GRAINS / TAPE", "SWITCHING STARTS NEW CAPTURE"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
@@ -343,11 +344,12 @@ static void pv_picker(uint16_t *pixels, const dc_state *panel)
     static const char *const loop_names[] = {"GRAINS", "TAPE"};
     int loop = panel->loop_picker;
     int route = panel->route_picker;
-    const char *const *names = loop ? loop_names : route ? pv_route_names : pv_wet_names;
-    uint32_t count = loop ? DR_LOOP_MODES : route ? DR_ROUTES : DR_WET_MODES;
+    const char *const *names = loop ? loop_names : route ? pv_route_names :
+                               panel->params.shared_clock ? pv_shared_wet_names : pv_wet_names;
+    uint32_t count = loop ? DR_LOOP_MODES : route ? DR_ROUTES : 3;
     uint32_t choice = loop ? panel->loop_choice :
                       route ? panel->route_choice : panel->wet_choice;
-    uint32_t active = loop ? panel->params.loop_mode : route ? panel->params.routing : panel->params.wet_mode;
+    uint32_t active = loop ? panel->params.loop_mode : route ? panel->params.routing : dc_wet_index(panel->params.wet_mode);
     pv_text(pixels, 8, 32, loop ? "SELECT LOOP MODE" :
             route ? "SELECT ROUTING" : "SELECT WET MODE", 2, col_ink);
     for (uint32_t mode = 0; mode < count; mode++) {
@@ -363,7 +365,7 @@ static void pv_picker(uint16_t *pixels, const dc_state *panel)
             pv_text(pixels, 184, y + 3, "ACTIVE", 1, col_dim);
     }
     pv_text(pixels, 8, 176, loop ? "ENV AND STRETCH UNAVAILABLE" : route ? "APPLIES WITH WET AND LOOP ON" :
-            "REVERB UNAVAILABLE", 1, col_amb);
+            "TIME AND MODIFY ON PEDAL", 1, col_amb);
 }
 
 void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel, int passthrough)

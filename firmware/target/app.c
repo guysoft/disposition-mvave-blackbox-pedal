@@ -290,6 +290,7 @@ static void dp_main(void)
     dr_init(&engine);
     dr_params startup = engine.params;
     startup.shared_clock = DP_GRANULAR;
+    if (DP_GRANULAR) startup.wet_mode = DR_WET_REVERB;
     dr_configure(&engine, startup);
     dc_init(&panel, engine.params);
     panel.passthrough = !DP_GRANULAR;
