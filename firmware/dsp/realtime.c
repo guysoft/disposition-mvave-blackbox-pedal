@@ -109,18 +109,28 @@ void dr_configure(dr_engine *engine, dr_params p)
     if (p.routing >= DR_ROUTES) p.routing = DR_ROUTE_INPUT;
     engine->tape_rising = p.frozen;
     /* Keep PCM frozen until the last release-ramp sample has played. */
-    if (engine->params.loop_mode == DR_LOOP_TAPE && engine->tape_level)
+    if (engine->params.loop_mode != DR_LOOP_GRAINS && engine->tape_level)
         p.frozen = 1;
     if (p.loop_mode >= DR_LOOP_MODES) p.loop_mode = DR_LOOP_GRAINS;
     p.shared_clock = p.shared_clock != 0;
     if (engine->params.frozen || p.frozen) {
         p.shared_clock = engine->params.shared_clock;
-        p.loop_mode = engine->params.loop_mode;
+        if (!p.shared_clock || p.loop_mode == DR_LOOP_GRAINS || engine->params.loop_mode == DR_LOOP_GRAINS)
+            p.loop_mode = engine->params.loop_mode;
     }
     p.tape_clock = (uint8_t)dr_limit(p.tape_clock, 0, DR_TAPE_CLOCKS - 1);
     p.tape_length = (uint8_t)dr_limit(p.tape_length, 1, 100);
     p.tape_speed = (uint8_t)dr_limit(p.tape_speed, 0, DR_TAPE_SPEEDS - 1);
+    p.slice_length = (uint8_t)dr_limit(p.slice_length, 1, 100);
+    p.loop_modify = (int8_t)dr_limit(p.loop_modify, -16, 16);
+    if ((!engine->params.frozen && p.frozen) || engine->params.loop_mode != p.loop_mode) {
+        engine->slice_start = engine->tape_phase / DR_CODEC_RATE;
+        engine->slice_phase = engine->env_envelope = 0;
+        engine->slice_scan = 0;
+    }
     dr_tape_configure(engine, &p);
+    if (p.frozen && engine->params.loop_mode != p.loop_mode && p.loop_mode == DR_LOOP_TAPE && engine->tape_span)
+        engine->tape_phase = (engine->slice_start * DR_CODEC_RATE) % engine->tape_span;
     int clock_path_changed = p.shared_clock != engine->params.shared_clock;
     if (clock_path_changed) {
         engine->space_age = 0;
@@ -176,7 +186,7 @@ void dr_init(dr_engine *engine)
         .mix = 20000, .delay = 8000, .reverb = 9000, .clock_milli = 1000,
         .delay_ms = 180, .feedback = 18000,
         .slip_ms = 80, .slip_pitch = 7,
-        .tape_clock = DR_TAPE_CLOCK_DEFAULT, .tape_length = 100, .tape_speed = 5,
+        .tape_clock = DR_TAPE_CLOCK_DEFAULT, .tape_length = 100, .tape_speed = 5, .slice_length = 12,
     });
 }
 
@@ -447,7 +457,7 @@ static int dr_clock_input(uint32_t *phase, int32_t *sum, uint32_t rate, int16_t 
     return 1;
 }
 
-static int32_t dr_tape_play(dr_engine *e)
+static int32_t dr_tape_play(dr_engine *e, int32_t input)
 {
     if (!e->tape_span) return 0;
     if (e->tape_rising) {
@@ -458,6 +468,41 @@ static int32_t dr_tape_play(dr_engine *e)
         return 0;
     }
     uint32_t oldest = (e->write - e->valid) & DR_MASK;
+    if (e->params.loop_mode != DR_LOOP_TAPE) {
+        uint32_t size = (e->valid * e->params.slice_length + 99u) / 100u;
+        uint32_t span = size * DR_CODEC_RATE;
+        uint32_t index = e->slice_phase / DR_CODEC_RATE % size;
+        uint32_t start = e->slice_start % e->valid;
+        uint32_t frac = e->slice_phase % DR_CODEC_RATE;
+        int32_t a = e->memory[(oldest + (start + index) % e->valid) & DR_MASK];
+        int32_t b = e->memory[(oldest + (start + (index + 1u) % size) % e->valid) & DR_MASK];
+        int32_t value = a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
+        /* A short edge fade suppresses slice jumps without moving the write head. */
+        uint32_t edge = index < size / 2u ? index : size - 1u - index;
+        if (size >= 64u && edge < 16u) value = value * (int32_t)edge / 16;
+        e->slice_phase = e->slice_phase % span + dr_tape_rates[e->params.tape_clock];
+        if (e->params.loop_mode == DR_LOOP_ENV) {
+            uint32_t magnitude = (uint32_t)(input < 0 ? -input : input) / 256u;
+            if (magnitude >= e->env_envelope) e->env_envelope = magnitude;
+            else e->env_envelope -= (e->env_envelope + 511u) / 512u;
+        }
+        if (e->slice_phase >= span) {
+            e->slice_phase %= span;
+            int32_t step = 0;
+            if (e->params.loop_mode == DR_LOOP_STRETCH) {
+                e->slice_scan += (int32_t)size * e->params.loop_modify;
+                step = e->slice_scan / 16;
+                e->slice_scan %= 16;
+            } else {
+                uint32_t threshold = (uint32_t)(17 - e->params.loop_modify) * 480u;
+                if (e->env_envelope < threshold) step = (int32_t)size;
+            }
+            e->slice_start = (uint32_t)(((int32_t)(start + e->valid) + step) % (int32_t)e->valid);
+            e->loop_cycles++;
+        }
+        e->tape_phase = ((e->slice_start + e->slice_phase / DR_CODEC_RATE) % e->valid) * DR_CODEC_RATE;
+        return value * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
+    }
     uint32_t index = e->tape_phase / DR_CODEC_RATE;
     uint32_t frac = e->tape_phase - index * DR_CODEC_RATE;
     uint32_t next = e->tape_phase - frac + DR_CODEC_RATE == e->tape_span ? 0 : index + 1u;
@@ -511,11 +556,11 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
         }
         if (audio->shared) {
             int16_t sample;
-            int is_tape = engine->params.loop_mode == DR_LOOP_TAPE;
+            int is_tape = engine->params.loop_mode != DR_LOOP_GRAINS;
             int32_t tape = 0;
             if (is_tape) {
                 int playing = engine->params.frozen && engine->tape_span;
-                if (playing) tape = dr_tape_play(engine);
+                if (playing) tape = dr_tape_play(engine, input);
                 uint8_t route = playing ? engine->params.routing : DR_ROUTE_INPUT;
                 audio->route_input = dr_ramp(audio->route_input, route == DR_ROUTE_LOOP ? 0 : DR_TAPE_RAMP);
                 audio->route_loop = dr_ramp(audio->route_loop, route == DR_ROUTE_INPUT ? 0 : DR_TAPE_RAMP);
@@ -566,7 +611,7 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
         if (engine->params.loop_mode == DR_LOOP_TAPE) {
             int16_t sample;
             if (engine->params.frozen)
-                wet = dr_sat(wet + dr_tape_play(engine) * engine->params.mix / 32768);
+                wet = dr_sat(wet + dr_tape_play(engine, input) * engine->params.mix / 32768);
             else if (dr_clock_input(&engine->tape_tick, &engine->tape_sum,
                                     dr_tape_rates[engine->params.tape_clock],
                                     (int16_t)(input / 256), &sample))

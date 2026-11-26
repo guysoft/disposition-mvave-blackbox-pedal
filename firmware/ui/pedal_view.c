@@ -64,6 +64,8 @@ int pv_dial_position(uint32_t param, const dr_params *p)
             return pv_clock_positions[p->tape_clock < DR_TAPE_CLOCKS ? p->tape_clock : DR_TAPE_CLOCK_DEFAULT];
         return p->clock_milli == 500 ? 0 : p->clock_milli == 2000 ? 128 : 64;
     case DR_TAPE_LENGTH: return (p->tape_length - 1) * 128 / 99;
+    case DR_SLICE_LENGTH: return (p->slice_length - 1) * 128 / 99;
+    case DR_LOOP_MODIFY: return (p->loop_modify + 16) * 4;
     case DR_TAPE_SPEED: return pv_tape_positions[p->tape_speed < DR_TAPE_SPEEDS ? p->tape_speed : 5];
     case DR_SPRAY: return p->spray_ms * 128 / 500;
     default: return 64;
@@ -183,6 +185,8 @@ static void draw_knob(uint16_t *px, int cx, int cy, int pos, int selected, uint1
 
 static const char *const pv_wet_names[DR_WET_MODES] = {"BASELINE", "DELAY", "SLIP", "REVERB"};
 static const char *const pv_shared_wet_names[] = {"REVERB", "DELAY", "SLIP"};
+static const char *const pv_shared_loop_names[] = {"ENV", "STRETCH", "TAPE"};
+static const char *const pv_loop_names[] = {"GRAINS", "TAPE", "ENV", "STRETCH"};
 static const char *const pv_route_names[DR_ROUTES] = {"INPUT", "BOTH", "LOOP"};
 
 static void pv_toggle(uint16_t *px, int x, int y, const char *title, const char *value,
@@ -215,7 +219,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     const uint16_t mint = PV_RGB(111,247,187);
     uint32_t wet = view->params.wet_mode;
     int alternate = wet != DR_WET_BASELINE;
-    int tape = view->params.loop_mode == DR_LOOP_TAPE;
+    int tape = view->params.loop_mode != DR_LOOP_GRAINS;
     int stepped_clock = tape || view->params.shared_clock;
     uint32_t selected = panel->selected;
     int cursor = panel->panel_nav ? panel->panel_cursor : -1;
@@ -239,8 +243,8 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
         uint16_t accent = accents[i % 3];
         const char *caption = alternate && knobs[i].param == DR_DELAY ? "TIME" :
                               alternate && knobs[i].param == DR_REVERB ? "MODIFY" :
-                              param == DR_TAPE_LENGTH ? "LENGTH" :
-                              param == DR_TAPE_SPEED ? "MODIFY" : knobs[i].label;
+                              param == DR_TAPE_LENGTH || param == DR_SLICE_LENGTH ? "LENGTH" :
+                              param == DR_TAPE_SPEED || param == DR_LOOP_MODIFY ? "MODIFY" : knobs[i].label;
         int x = knobs[i].x, y = knobs[i].y;
         draw_knob(pixels, x, y, pos, sel, accent);
         pv_center(pixels, x, y + 18, caption, sel ? PV_RGB(255,225,81) : ink);
@@ -250,7 +254,9 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     const char *wet_name = wet < DR_WET_MODES ? pv_wet_names[wet] : "UNKNOWN";
     pv_toggle(pixels, 47, 135, "WET MODE", wet_name, (int)dc_wet_index(wet),
               cursor == DC_PANEL_WET ? col_ink : accents[0]);
-    pv_toggle(pixels, 193, 135, "LOOP MODE", tape ? "TAPE" : "GRAINS", tape ? 1 : 0,
+    uint32_t loop = view->params.loop_mode;
+    pv_toggle(pixels, 193, 135, "LOOP MODE", loop < DR_LOOP_MODES ? pv_loop_names[loop] : "UNKNOWN",
+              view->params.shared_clock ? (int)dc_loop_index(loop) : (int)loop,
               cursor == DC_PANEL_LOOP ? col_ink : accents[2]);
     int routed = !passthrough && tape && view->params.shared_clock && view->params.routing < DR_ROUTES;
     pv_toggle(pixels, 120, 135, "ROUTE", routed ? pv_route_names[view->params.routing] : "N/A",
@@ -267,8 +273,8 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
         else name = cursor == DC_PANEL_WET ? "WET MODE" : cursor == DC_PANEL_ROUTE ? "ROUTE" : "LOOP MODE";
         val[0] = '\0';
         help = passthrough && cursor >= DC_PANEL_KNOBS ? "UNAVAILABLE IN PASSTHROUGH" :
-               cursor == DC_PANEL_LOOP && view->params.frozen ? "RELEASE CAPTURE TO CHANGE" :
-               cursor == DC_PANEL_ROUTE && !routed ? "REQUIRES SHARED TAPE" :
+               cursor == DC_PANEL_LOOP && view->params.frozen && !view->params.shared_clock ? "RELEASE CAPTURE TO CHANGE" :
+               cursor == DC_PANEL_ROUTE && !routed ? "REQUIRES A LOOP MODE" :
                panel->panel_nav == 2 ? "TURN TO SET / PRESS NEXT" : "TURN TO MOVE / PRESS SELECT";
     }
     pv_lettering(pixels, 17, 169, name, mint);
@@ -309,8 +315,8 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
     uint32_t mode = panel->params.wet_mode;
     static const struct { const char *name, *positions, *note; } rows[DC_SWITCH_ROWS] = {
         {"WET MODE", "REVERB / DELAY / SLIP", "TIME AND MODIFY ON PEDAL"},
-        {"ROUTING", "INPUT / BOTH / LOOP", "REQUIRES SHARED TAPE"},
-        {"LOOP MODE", "GRAINS / TAPE", "SWITCHING STARTS NEW CAPTURE"},
+        {"ROUTING", "INPUT / BOTH / LOOP", "REQUIRES A LOOP MODE"},
+        {"LOOP MODE", "ENV / STRETCH / TAPE", "SHARED CLOCK KEEPS CAPTURE"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
     };
     for (uint32_t i = 0; i < DC_SWITCH_ROWS; i++) {
@@ -323,16 +329,16 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         int wet = i == DC_WET_ROW && !passthrough;
         int loop = i == DC_LOOP_ROW && !passthrough;
         int route = i == DC_ROUTE_ROW && !passthrough &&
-                    panel->params.shared_clock && panel->params.loop_mode == DR_LOOP_TAPE;
+                    panel->params.shared_clock && panel->params.loop_mode != DR_LOOP_GRAINS;
         pv_text(pixels, 15, y + 13, rows[i].positions, 1, col_dim);
         const char *active = pv_wet_names[mode < DR_WET_MODES ? mode : DR_WET_BASELINE];
         pv_text(pixels, i == 3 ? 202 : 160, y, wet ? active : loop ?
-                (panel->params.loop_mode == DR_LOOP_TAPE ? "TAPE" : "GRAINS") :
+                pv_loop_names[panel->params.loop_mode < DR_LOOP_MODES ? panel->params.loop_mode : 0] :
                 route ? pv_route_names[panel->params.routing] :
                 i == 3 ? "LIVE" : "UNAVAILABLE", 1, wet || loop || route || i == 3 ? col_mint : col_amb);
         if (i == selected) pv_text(pixels, 8, 184,
                 (i == DC_WET_ROW || i == DC_LOOP_ROW) && passthrough ?
-                "UNAVAILABLE IN PASSTHROUGH" : loop && panel->params.frozen ?
+                "UNAVAILABLE IN PASSTHROUGH" : loop && panel->params.frozen && !panel->params.shared_clock ?
                 "RELEASE CAPTURE TO CHANGE" : loop && panel->params.shared_clock ?
                 "SHARED CLOCK KEEPS CAPTURE" : route ? "APPLIES WITH WET AND LOOP ON" :
                 rows[i].note, 1, col_ink);
@@ -344,12 +350,13 @@ static void pv_picker(uint16_t *pixels, const dc_state *panel)
     static const char *const loop_names[] = {"GRAINS", "TAPE"};
     int loop = panel->loop_picker;
     int route = panel->route_picker;
-    const char *const *names = loop ? loop_names : route ? pv_route_names :
+    const char *const *names = loop ? (panel->params.shared_clock ? pv_shared_loop_names : loop_names) : route ? pv_route_names :
                                panel->params.shared_clock ? pv_shared_wet_names : pv_wet_names;
-    uint32_t count = loop ? DR_LOOP_MODES : route ? DR_ROUTES : 3;
+    uint32_t count = loop ? (panel->params.shared_clock ? 3u : 2u) : route ? DR_ROUTES : 3;
     uint32_t choice = loop ? panel->loop_choice :
                       route ? panel->route_choice : panel->wet_choice;
-    uint32_t active = loop ? panel->params.loop_mode : route ? panel->params.routing : dc_wet_index(panel->params.wet_mode);
+    uint32_t active = loop ? (panel->params.shared_clock ? dc_loop_index(panel->params.loop_mode) : panel->params.loop_mode) :
+                      route ? panel->params.routing : dc_wet_index(panel->params.wet_mode);
     pv_text(pixels, 8, 32, loop ? "SELECT LOOP MODE" :
             route ? "SELECT ROUTING" : "SELECT WET MODE", 2, col_ink);
     for (uint32_t mode = 0; mode < count; mode++) {
@@ -364,7 +371,7 @@ static void pv_picker(uint16_t *pixels, const dc_state *panel)
         if (mode == active)
             pv_text(pixels, 184, y + 3, "ACTIVE", 1, col_dim);
     }
-    pv_text(pixels, 8, 176, loop ? "ENV AND STRETCH UNAVAILABLE" : route ? "APPLIES WITH WET AND LOOP ON" :
+    pv_text(pixels, 8, 176, loop ? "SHARED CLOCK KEEPS CAPTURE" : route ? "APPLIES WITH WET AND LOOP ON" :
             "TIME AND MODIFY ON PEDAL", 1, col_amb);
 }
 
@@ -378,9 +385,9 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         int dips = panel->view == DC_DIPS_VIEW;
         int editable = !dips && !passthrough && (panel->switch_row == DC_WET_ROW ||
                        (panel->switch_row == DC_ROUTE_ROW && panel->params.shared_clock &&
-                        panel->params.loop_mode == DR_LOOP_TAPE) ||
+                        panel->params.loop_mode != DR_LOOP_GRAINS) ||
                        (panel->switch_row == DC_LOOP_ROW &&
-                        !panel->params.frozen));
+                        (panel->params.shared_clock || !panel->params.frozen)));
         for (uint32_t i = 0; i < 240u*240u; i++) pixels[i] = pv_wire(col_bg);
         pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
         pv_text(pixels, 164, 8, on_panel ? "PEDAL" : dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);

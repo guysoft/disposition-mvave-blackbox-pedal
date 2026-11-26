@@ -22,6 +22,7 @@ typedef struct {
 extern const uint8_t dc_panel_knobs[DC_PANEL_KNOBS];
 void dc_init(dc_state *state, dr_params params);
 uint32_t dc_wet_index(uint32_t mode);
+uint32_t dc_loop_index(uint32_t mode);
 int dc_tick(dc_state *state, uint16_t raw, int32_t encoder);
 uint32_t dc_parameter(const dr_params *params, uint32_t slot);
 const char *dc_name(uint32_t parameter);

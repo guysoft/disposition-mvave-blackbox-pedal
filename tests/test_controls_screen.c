@@ -228,7 +228,10 @@ static void test_direct_panel(void)
     state.params.shared_clock = 1;
     press(&state, DC_RIGHT);
     press(&state, DC_PUSH);
-    assert(!state.loop_picker && state.params.frozen);
+    assert(state.loop_picker && state.params.frozen);
+    dc_tick(&state, 0, -1);
+    press(&state, DC_PUSH);
+    assert(!state.loop_picker && state.params.loop_mode == DR_LOOP_STRETCH);
     press(&state, DC_HOME);
     assert(!state.panel_nav && state.view == DC_PEDAL_VIEW);
     press(&state, DC_FX);

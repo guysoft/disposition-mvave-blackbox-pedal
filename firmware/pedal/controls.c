@@ -8,6 +8,11 @@ static int32_t dc_clamp(int32_t value, int32_t low, int32_t high)
 
 const uint8_t dc_panel_knobs[DC_PANEL_KNOBS] = {DR_DELAY, DR_MIX, DR_SIZE, DR_REVERB, DR_CLOCK, DR_SPRAY};
 static const uint8_t dc_wet_modes[] = {DR_WET_REVERB, DR_WET_DELAY, DR_WET_SLIP};
+static const uint8_t dc_loop_modes[] = {DR_LOOP_ENV, DR_LOOP_STRETCH, DR_LOOP_TAPE};
+uint32_t dc_loop_index(uint32_t mode)
+{
+    return mode == DR_LOOP_ENV ? 0u : mode == DR_LOOP_STRETCH ? 1u : 2u;
+}
 uint32_t dc_wet_index(uint32_t mode)
 {
     return mode == DR_WET_DELAY || mode == DR_WET_SLIP ? mode : 0;
@@ -23,6 +28,10 @@ uint32_t dc_parameter(const dr_params *p, uint32_t slot)
     if (p->loop_mode == DR_LOOP_TAPE) {
         if (slot == DR_SIZE) return DR_TAPE_LENGTH;
         if (slot == DR_SPRAY || slot == DR_RATE_PARAM) return DR_TAPE_SPEED;
+    }
+    if (p->loop_mode == DR_LOOP_ENV || p->loop_mode == DR_LOOP_STRETCH) {
+        if (slot == DR_SIZE) return DR_SLICE_LENGTH;
+        if (slot == DR_SPRAY || slot == DR_RATE_PARAM) return DR_LOOP_MODIFY;
     }
     if (p->wet_mode == DR_WET_DELAY) {
         if (slot == DR_DELAY) return DR_DELAY_TIME;
@@ -60,6 +69,8 @@ static void dc_adjust(dc_state *s, int32_t step)
         break;
     case DR_TAPE_LENGTH: p->tape_length = dc_clamp(p->tape_length + step * 5, 1, 100); break;
     case DR_TAPE_SPEED: p->tape_speed = dc_clamp(p->tape_speed + step, 0, DR_TAPE_SPEEDS - 1); break;
+    case DR_SLICE_LENGTH: p->slice_length = dc_clamp(p->slice_length + step * 2, 1, 100); break;
+    case DR_LOOP_MODIFY: p->loop_modify = dc_clamp(p->loop_modify + step, -16, 16); break;
     case DR_CLOCK:
         if (p->shared_clock || p->loop_mode == DR_LOOP_TAPE) {
             p->tape_clock = dc_clamp(p->tape_clock + step, 0, DR_TAPE_CLOCKS - 1);
@@ -119,17 +130,19 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                 s->params.routing = s->route_choice;
                 s->route_picker = 0;
             } else if (s->loop_picker) {
-                if (!s->params.frozen) s->params.loop_mode = s->loop_choice;
+                if (s->params.shared_clock) s->params.loop_mode = dc_loop_modes[s->loop_choice];
+                else if (!s->params.frozen) s->params.loop_mode = s->loop_choice;
                 s->loop_picker = 0;
             } else if (switches && *row == DC_WET_ROW && !s->passthrough) {
                 s->wet_choice = (uint8_t)dc_wet_index(s->params.wet_mode);
                 s->wet_picker = 1;
             } else if (switches && *row == DC_ROUTE_ROW && !s->passthrough &&
-                       s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE) {
+                       s->params.shared_clock && s->params.loop_mode != DR_LOOP_GRAINS) {
                 s->route_choice = s->params.routing;
                 s->route_picker = 1;
-            } else if (switches && *row == DC_LOOP_ROW && !s->passthrough && !s->params.frozen) {
-                s->loop_choice = s->params.loop_mode;
+            } else if (switches && *row == DC_LOOP_ROW && !s->passthrough &&
+                       (s->params.shared_clock || !s->params.frozen)) {
+                s->loop_choice = s->params.shared_clock ? dc_loop_index(s->params.loop_mode) : s->params.loop_mode;
                 s->loop_picker = 1;
             }
             return 1;
@@ -137,7 +150,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
             uint8_t *cursor = s->wet_picker ? &s->wet_choice : s->loop_picker ? &s->loop_choice :
                               s->route_picker ? &s->route_choice : row;
-            int32_t limit = s->wet_picker ? 2 : s->loop_picker ? DR_LOOP_MODES - 1 :
+            int32_t limit = s->wet_picker ? 2 : s->loop_picker ? (s->params.shared_clock ? 2 : 1) :
                             s->route_picker ? DR_ROUTES - 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
             if (next == *cursor) return pressed != 0;
@@ -184,11 +197,12 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                     s->wet_choice = (uint8_t)dc_wet_index(s->params.wet_mode);
                     s->wet_picker = 1;
                 } else if (!s->passthrough && s->panel_cursor == DC_PANEL_ROUTE &&
-                           s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE) {
+                           s->params.shared_clock && s->params.loop_mode != DR_LOOP_GRAINS) {
                     s->route_choice = s->params.routing;
                     s->route_picker = 1;
-                } else if (!s->passthrough && s->panel_cursor == DC_PANEL_LOOP && !s->params.frozen) {
-                    s->loop_choice = s->params.loop_mode;
+                } else if (!s->passthrough && s->panel_cursor == DC_PANEL_LOOP &&
+                           (s->params.shared_clock || !s->params.frozen)) {
+                    s->loop_choice = s->params.shared_clock ? dc_loop_index(s->params.loop_mode) : s->params.loop_mode;
                     s->loop_picker = 1;
                 }
             } else {
@@ -214,10 +228,16 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                     uint32_t choice = (uint32_t)dc_clamp((int32_t)dc_wet_index(s->params.wet_mode) + encoder, 0, 2);
                     s->params.wet_mode = s->params.shared_clock ? dc_wet_modes[choice] : choice;
                 }
-                else if (!s->passthrough && cursor == DC_PANEL_ROUTE && s->params.shared_clock && s->params.loop_mode == DR_LOOP_TAPE)
+                else if (!s->passthrough && cursor == DC_PANEL_ROUTE && s->params.shared_clock && s->params.loop_mode != DR_LOOP_GRAINS)
                     s->params.routing = (uint8_t)dc_clamp(s->params.routing + encoder, 0, DR_ROUTES - 1);
-                else if (!s->passthrough && cursor == DC_PANEL_LOOP && !s->params.frozen)
-                    s->params.loop_mode = (uint8_t)dc_clamp(s->params.loop_mode + encoder, 0, DR_LOOP_MODES - 1);
+                else if (!s->passthrough && cursor == DC_PANEL_LOOP && encoder) {
+                    if (s->params.shared_clock) {
+                        int32_t choice = dc_clamp((int32_t)dc_loop_index(s->params.loop_mode) + encoder, 0, 2);
+                        s->params.loop_mode = dc_loop_modes[choice];
+                    } else if (!s->params.frozen) {
+                        s->params.loop_mode = (uint8_t)dc_clamp(s->params.loop_mode + encoder, 0, 1);
+                    }
+                }
                 return pressed != 0 || encoder != 0;
             }
             s->panel_cursor = (uint8_t)dc_clamp(s->panel_cursor + dc_clamp(encoder, -DC_PANEL_ITEMS, DC_PANEL_ITEMS),
@@ -238,7 +258,7 @@ const char *dc_name(uint32_t parameter)
 {
     static const char *const names[] = {"SIZE", "DENSITY", "SPRAY", "RATE", "SCAN",
                                         "MIX", "DELAY", "REVERB", "CLOCK", "TIME", "FEEDBACK",
-                                        "TIME", "PITCH", "LENGTH", "SPEED"};
+                                        "TIME", "PITCH", "LENGTH", "SPEED", "LENGTH", "MODIFY"};
     return parameter < sizeof(names) / sizeof(names[0]) ? names[parameter] : "?";
 }
 
@@ -250,6 +270,9 @@ const char *dc_help(const dr_params *params, uint32_t parameter)
     }
     if (parameter == DR_CLOCK && params->shared_clock)
         return params->frozen ? "RETIME CAPTURE AND WET FX" : "NEW RATE STARTS NEW CAPTURE";
+    if (parameter == DR_SLICE_LENGTH) return "FRACTION OF CAPTURE PER SLICE";
+    if (parameter == DR_LOOP_MODIFY)
+        return params->loop_mode == DR_LOOP_ENV ? "INPUT SENSITIVITY" : "SCAN / NOON REPEATS SLICE";
     static const char *const help[] = {
         "LENGTH OF EACH FRAGMENT", "NEW FRAGMENTS PER SECOND",
         "SCATTER SOURCE POSITIONS", "GRAIN SPEED AND PITCH",
@@ -290,6 +313,11 @@ void dc_value(char out[24], const dr_params *p, uint32_t parameter)
         else dc_number(out, p->clock_milli / 10, "%");
         break;
     case DR_TAPE_LENGTH: dc_number(out, p->tape_length, "%"); break;
+    case DR_SLICE_LENGTH: dc_number(out, p->slice_length, "%"); break;
+    case DR_LOOP_MODIFY:
+        dc_number(out, p->loop_mode == DR_LOOP_ENV ? (p->loop_modify + 16) * 100 / 32 :
+                  p->loop_modify * 100 / 16, "%");
+        break;
     case DR_TAPE_SPEED: {
         static const char *const speeds[] = {"4X REV", "2X REV", "1X REV", ".5X REV",
                                               ".5X FWD", "1X FWD", "2X FWD", "4X FWD"};

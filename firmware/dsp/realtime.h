@@ -21,9 +21,9 @@
 enum { DR_SIZE, DR_DENSITY, DR_SPRAY, DR_RATE_PARAM, DR_SCAN, DR_MIX,
        DR_DELAY, DR_REVERB, DR_CLOCK, DR_PARAMETERS,
        DR_DELAY_TIME = DR_PARAMETERS, DR_DELAY_FEEDBACK, DR_SLIP_TIME, DR_SLIP_PITCH,
-       DR_TAPE_LENGTH, DR_TAPE_SPEED };
+       DR_TAPE_LENGTH, DR_TAPE_SPEED, DR_SLICE_LENGTH, DR_LOOP_MODIFY };
 enum { DR_WET_BASELINE, DR_WET_DELAY, DR_WET_SLIP, DR_WET_REVERB, DR_WET_MODES };
-enum { DR_LOOP_GRAINS, DR_LOOP_TAPE, DR_LOOP_MODES };
+enum { DR_LOOP_GRAINS, DR_LOOP_TAPE, DR_LOOP_ENV, DR_LOOP_STRETCH, DR_LOOP_MODES };
 enum { DR_ROUTE_INPUT, DR_ROUTE_BOTH, DR_ROUTE_LOOP, DR_ROUTES };
 enum { DR_TAPE_CLOCKS = 11, DR_TAPE_CLOCK_DEFAULT = 8, DR_TAPE_SPEEDS = 8 };
 extern const uint16_t dr_tape_rates[DR_TAPE_CLOCKS];
@@ -35,6 +35,8 @@ typedef struct {
     int32_t slip_ms, slip_pitch; /* -1 is reverse unison; 0 is forward unison */
     uint32_t wet_mode;
     uint8_t loop_mode, tape_clock, tape_length, tape_speed, shared_clock, wet_off, routing;
+    uint8_t slice_length;
+    int8_t loop_modify;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -57,6 +59,8 @@ typedef struct {
     uint8_t tape_rising;
     uint32_t tape_tick, tape_fresh, tape_phase, tape_span;
     uint32_t loop_cycles;
+    uint32_t slice_start, slice_phase, env_envelope;
+    int32_t slice_scan;
     int32_t tape_sum, tape_step;
     uint8_t tape_capture_clock, tape_mixed, reset_clock_input;
 } dr_engine;

@@ -439,8 +439,49 @@ static void test_tape_routing(void)
     }
 }
 
+static void test_slice_modes(void)
+{
+    dr_init(&engine);
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    p.loop_mode = DR_LOOP_TAPE;
+    p.wet_off = 1;
+    p.slice_length = 25;
+    dr_configure(&engine, p);
+    dr_audio path = {0};
+    for (unsigned i = 0; i < DR_CODEC_RATE / 2; i++)
+        dr_audio_sample(&path, &engine, i % 100 < 50 ? 1000000 : -1000000, 32768, 1);
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    uint32_t valid = engine.valid, write = engine.write;
+    p.loop_mode = DR_LOOP_STRETCH;
+    dr_configure(&engine, p);
+    uint32_t start = engine.slice_start, cycles = engine.loop_cycles;
+    int heard = 0;
+    for (unsigned i = 0; i < DR_CODEC_RATE / 2; i++)
+        heard |= dr_audio_sample(&path, &engine, 0, 32768, 1) != 0;
+    assert(heard && engine.slice_start == start && engine.loop_cycles > cycles);
+    p.loop_modify = -16;
+    dr_configure(&engine, p);
+    cycles = engine.loop_cycles;
+    while (engine.loop_cycles == cycles) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert(engine.slice_start == (start + valid - (valid * 25 + 99) / 100) % valid);
+    p.loop_mode = DR_LOOP_ENV;
+    dr_configure(&engine, p);
+    start = engine.slice_start;
+    for (unsigned i = 0; i < DR_CODEC_RATE / 2; i++)
+        dr_audio_sample(&path, &engine, 6000000, 32768, 1);
+    assert(engine.slice_start == start);
+    cycles = engine.loop_cycles;
+    for (unsigned i = 0; i < DR_CODEC_RATE && engine.slice_start == start; i++)
+        dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert(engine.loop_cycles > cycles && engine.slice_start != start);
+    assert(engine.write == write && engine.valid == valid && engine.params.frozen);
+}
+
 int main(void)
 {
+    test_slice_modes();
     assert(dr_rj24(0x00800000u) == -8388608);
     assert(dr_rj24(0xff7fffffu) == 8388607);
     assert(dr_rj24(0xffffffffu) == -1);
