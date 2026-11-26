@@ -5,8 +5,14 @@ CPPFLAGS += -Ifirmware/dsp
 LDLIBS += -lm
 SCENE ?= stretch
 MODE ?= passthrough
+WASM_CC ?= clang
+EMU_SOURCES = emulator/pedal.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c
+EMU_HEADERS = $(wildcard firmware/dsp/*.h firmware/pedal/*.h firmware/ui/*.h)
+EMU_ASSETS = emulator/index.html emulator/style.css emulator/app.js emulator/worklet.js
+EMU_EXPORTS = emu_rate emu_state_size emu_state emu_view emu_init emu_sample emu_tick_due emu_snapshot emu_draw
+comma := ,
 
-.PHONY: all test demo serve sanitize firmware target-demo
+.PHONY: all test demo serve sanitize firmware target-demo emulator test-emulator
 all: build/render
 
 build:
@@ -24,10 +30,10 @@ build/test-granular: tests/test_granular.c firmware/dsp/granular.c firmware/dsp/
 build/test-realtime: tests/test_realtime.c firmware/dsp/realtime.c firmware/dsp/realtime.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_realtime.c firmware/dsp/realtime.c -o $@
 
-build/test-controls-screen: tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/screen.h firmware/pedal/controls.h firmware/dsp/realtime.h firmware/ui/pedal_view.h firmware/ui/pedal_view.c | build
+build/test-controls-screen: tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/screen.h firmware/pedal/controls.h firmware/dsp/realtime.h firmware/ui/pedal_view.h firmware/ui/pedal_view.c firmware/ui/panel_font.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c -o $@
 
-build/render-target: tools/render_target.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/screen.h firmware/pedal/controls.h firmware/dsp/realtime.h firmware/ui/pedal_view.h firmware/ui/pedal_view.c | build
+build/render-target: tools/render_target.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/screen.h firmware/pedal/controls.h firmware/dsp/realtime.h firmware/ui/pedal_view.h firmware/ui/pedal_view.c firmware/ui/panel_font.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tools/render_target.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c -o $@ $(LDLIBS)
 
 test: build/test-granular build/render build/test-realtime build/test-controls-screen
@@ -56,3 +62,19 @@ firmware:
 
 target-demo: build/render-target | artifacts
 	./build/render-target artifacts/target-demo.wav artifacts/target-screen.ppm
+
+build/emulator/pedal.wasm: $(EMU_SOURCES) $(EMU_HEADERS) Makefile | build
+	mkdir -p build/emulator
+	$(WASM_CC) --target=wasm32 -ffreestanding -fno-builtin -nostdlib $(CFLAGS) \
+		-Wl,--no-entry -Wl,--export-memory -Wl,--strip-all $(addprefix -Wl$(comma)--export=,$(EMU_EXPORTS)) \
+		$(EMU_SOURCES) -o $@
+
+emulator: build/emulator/pedal.wasm $(EMU_ASSETS)
+	cp $(EMU_ASSETS) build/emulator/
+	tar -czf build/emulator/source.tar.gz LICENSE Makefile emulator/ $(EMU_SOURCES:emulator/pedal.c=) $(EMU_HEADERS) firmware/ui/OFL-InterTight.txt tests/emulator_native.c tests/test_emulator.mjs
+
+build/emulator-native: tests/emulator_native.c $(EMU_SOURCES) $(EMU_HEADERS) | build
+	$(CC) $(CFLAGS) tests/emulator_native.c $(EMU_SOURCES) -o $@
+
+test-emulator: emulator build/emulator-native
+	node --test tests/test_emulator.mjs

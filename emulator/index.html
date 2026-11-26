@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disposition · Browser Pedal</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <header><h1>Disposition</h1><span>Browser pedal</span></header>
+  <fieldset class="source">
+    <legend>Audio</legend>
+    <button id="start" type="button">Start audio</button>
+    <label>Source <select id="source">
+      <option value="pluck">Plucked phrase</option>
+      <option value="chord">Sustained chord</option>
+      <option value="pulse">Pulse train</option>
+      <option value="live">Live input</option>
+    </select></label>
+    <label id="device-label" hidden>Device <select id="device"></select></label>
+    <button id="monitor" type="button" hidden aria-pressed="false">Monitor live audio</button>
+    <label>Volume <input id="volume" aria-label="Volume" type="range" min="0" max="100" value="45"></label>
+    <output id="status" role="status">Use headphones for live input. Audio is processed on this device.</output>
+  </fieldset>
+  <section class="pedal" aria-label="Virtual BlackBox controls">
+    <canvas id="lcd" width="240" height="240" aria-label="Disposition pedal screen"></canvas>
+    <fieldset id="controls" disabled>
+      <legend class="sr-only">Pedal controls</legend>
+      <div class="row shortcuts">
+        <button data-key="0">HOME</button>
+        <button data-key="1">FX</button><button data-key="2">AMP</button><button data-key="3">MOD</button>
+        <button data-key="4">DLY</button><button data-key="5">REV</button><button data-key="6">CAB</button>
+      </div>
+      <div class="row">
+        <button data-step="-1" aria-label="Turn PARA counterclockwise">−</button>
+        <button data-key="9" class="para">PARA</button>
+        <button data-step="1" aria-label="Turn PARA clockwise">+</button>
+      </div>
+      <div class="row stomps"><button data-key="7">Wet</button><button data-key="8">Capture</button></div>
+    </fieldset>
+    <p>Pick a knob with its shortcut, then turn PARA with − / +. Tap PARA to cycle knobs. Hold it to navigate knobs and mode switches.</p>
+  </section>
+  <footer>Firmware simulation · <a href="source.tar.gz">Source code</a></footer>
+</main>
+<script type="module" src="app.js"></script>
+</html>

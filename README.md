@@ -34,7 +34,7 @@ In Delay they set echo spacing and feedback. In Slip they set snippet length
 and forward/reverse pitch. **Loop Mode** selects Grains or Tape. **Clock Mode**
 defaults to Shared: the same 2K–64K CLOCK changes capture length, loop playback,
 and wet timing. Choose Legacy while listening for the previous timing behavior.
-Routing remains unavailable and presets are Live only.
+In Shared Tape, **Routing** selects Input, Both, or Loop. Presets are Live only.
 
 The original float host prototype and browser study remain useful references.
 They use a different buffer/window/voice budget than the target build.
@@ -60,6 +60,23 @@ make target-demo  # exact target DSP -> WAV; exact C screen -> PPM, under artifa
 ```
 
 ## Try it
+
+### Playable browser pedal
+
+Open [disposition.kitch.win](https://disposition.kitch.win), or build and
+serve it locally with Clang, `wasm-ld`, and Python:
+
+```sh
+make test-emulator
+python3 -m http.server 8766 --bind 127.0.0.1 --directory build/emulator
+```
+
+On `http://127.0.0.1:8766`, press **Start audio** and pick a built-in tone
+or **Live input** for a browser-visible mic/interface. Live monitoring
+starts muted; use headphones. Audio is processed locally, not uploaded.
+The UI and DSP run the firmware C code; this is not a hardware test.
+
+### Prerecorded visualization
 
 Requirements: an existing C11 compiler (`cc`), Make, Python 3 (static server),
 pytest for renderer tests, Node.js for UI-model tests, and a modern browser.
@@ -102,6 +119,7 @@ Set `PYTHON=/path/to/python` for an existing environment containing pytest.
   supervised installation; exact ports, no resume/recovery.
 - `tools/render.c`: offline audio/telemetry renderer using that engine.
 - `preview/`: original canvas visualization, audio-clock synchronized.
+- `emulator/`: playable WebAssembly pedal, with test tones and live input.
 - `tests/`: engine and renderer regression checks.
 - `docs/`: design, provenance and hardware gates.
 - `INTERNALS.md`, `RULES.md`, `PRODUCT.md`, `META.md`: architecture and conventions.

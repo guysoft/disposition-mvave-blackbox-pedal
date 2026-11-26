@@ -107,3 +107,13 @@ envelope brightness explain the engine but are not a sample-accurate scope.
 The target implements a nonblocking snapshot boundary separately; its CPU/LCD
 cost is still unmeasured. Future USB/BLE parameter control must drive pedal state,
 never a second audio emulator.
+
+## Playable browser pedal
+
+`emulator/pedal.c` wraps the same fixed-point DSP, `dc_tick` controls and
+RGB565 renderer used by the target. `worklet.js` runs the engine at the
+nominal codec rate and linearly resamples to/from the browser audio rate.
+It sends a small UI snapshot about every 120 ms; the main thread renders
+it using a second Wasm instance so canvas work cannot block audio.
+`make test-emulator` compares native and Wasm audio and framebuffer bytes
+before resampling and tests both 44.1 kHz and 48 kHz worklet paths.

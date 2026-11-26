@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-only
+const tau = 2 * Math.PI;
+const notes = [110, 164.81, 220, 196, 146.83, 164.81, 130.81, 196];
+
+function signal(source, frame, rate) {
+  const t = frame / rate;
+  if (source === "pluck") {
+    const note = Math.floor(t * 4);
+    const age = t - note / 4;
+    const a = tau * notes[note % notes.length] * age;
+    return 0.34 * (Math.sin(a) + 0.28 * Math.sin(2 * a) + 0.12 * Math.sin(3 * a)) *
+      Math.min(1, age * 950) * Math.exp(-age * 17);
+  }
+  if (source === "chord") {
+    const fade = 0.65 - 0.35 * Math.cos(tau * t / 4);
+    return 0.105 * fade * (Math.sin(tau * 130.81 * t) + Math.sin(tau * 196 * t) +
+      Math.sin(tau * 261.63 * t));
+  }
+  if (source === "pulse") {
+    const age = t % 0.75;
+    return 0.4 * Math.sin(tau * 330 * age) * Math.exp(-age * 130);
+  }
+  return 0;
+}
+
+class Disposition extends AudioWorkletProcessor {
+  constructor({ processorOptions: { module } }) {
+    super();
+    this.core = new WebAssembly.Instance(module).exports;
+    this.core.emu_init();
+    this.rate = this.core.emu_rate();
+    this.state = new Uint8Array(this.core.memory.buffer, this.core.emu_state(),
+      this.core.emu_state_size());
+    this.phase = this.frame = this.steps = this.lastInput = this.last = this.next = 0;
+    this.source = "pluck";
+    this.sourceStart = 0;
+    this.snapshotAt = 0;
+    this.buttons = Array.from({length: 10}, () => ({down: false, active: false, until: 0, gap: 0}));
+    this.port.onmessage = ({data}) => {
+      if (data.source !== undefined) {
+        this.source = data.source;
+        this.sourceStart = this.frame;
+      }
+      if (data.steps) this.steps += data.steps;
+      if (data.key !== undefined) {
+        const button = this.buttons[data.key];
+        if (data.down && !button.down) {
+          button.down = true;
+          button.until = Math.max(this.frame, button.gap) + Math.ceil(this.rate * 0.022);
+        } else if (!data.down) {
+          button.down = false;
+        }
+      }
+    };
+  }
+
+  tick() {
+    let keys = 0;
+    const debounce = Math.ceil(this.rate * 0.013);
+    for (let k = 0; k < this.buttons.length; k++) {
+      const b = this.buttons[k];
+      if (this.frame >= b.gap && (b.down || this.frame < b.until)) {
+        keys |= 1 << k;
+        b.active = true;
+      } else if (b.active) {
+        b.active = false;
+        b.gap = this.frame + debounce;
+      }
+    }
+    return keys;
+  }
+
+  process(inputs, outputs) {
+    const input = inputs[0][0];
+    const out = outputs[0][0];
+    if (!out) return true;
+    for (let i = 0; i < out.length; i++) {
+      const current = input?.[i] ?? 0;
+      this.phase += this.rate;
+      while (this.phase >= sampleRate) {
+        this.phase -= sampleRate;
+        const fraction = 1 - this.phase / this.rate;
+        const x = this.source === "live" ? this.lastInput + (current - this.lastInput) * fraction :
+          signal(this.source, this.frame - this.sourceStart, this.rate);
+        const tick = this.core.emu_tick_due();
+        if (tick) this.keys = this.tick();
+        this.last = this.next;
+        this.next = this.core.emu_sample(
+          Math.round(Math.max(-1, Math.min(0.99999988, x)) * 8388608), this.keys || 0,
+          tick ? Math.max(-128, Math.min(128, this.steps)) : 0) / 8388608;
+        if (tick) this.steps = 0;
+        this.frame++;
+      }
+      this.lastInput = current;
+      // One engine sample of delay permits interpolation without look-ahead.
+      out[i] = this.last + (this.next - this.last) * this.phase / sampleRate;
+    }
+    if (this.frame >= this.snapshotAt) {
+      this.snapshotAt = this.frame + Math.round(this.rate * 0.12);
+      this.core.emu_snapshot();
+      const state = this.state.slice();
+      this.port.postMessage(state, [state.buffer]);
+    }
+    return true;
+  }
+}
+
+registerProcessor("disposition", Disposition);
