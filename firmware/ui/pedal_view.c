@@ -161,18 +161,24 @@ static void draw_knob(uint16_t *px, int cx, int cy, int pos, int selected, uint1
             }
             if (d >= 118 && d < 168 && dx < -3 && dy < -5)
                 color = dx + dy < -15 ? PV_RGB(254,164,161) : PV_RGB(212,130,128);
+            if (selected) {
+                unsigned r = color >> 11, g = (color >> 5) & 63u, b = color & 31u;
+                unsigned light = (r * 5u + g * 2u + b) / 10u;
+                if (d >= 218) color = PV_RGB(255,225,81);
+                else color = (uint16_t)((light << 11) | (light * 17u / 10u << 5) | light / 4u);
+            }
             pv_pixel(px, cx + dx, cy + dy, color);
         }
     if (selected) {
-        pv_rect(px, cx - 8, cy - 20, 17, 1, accent);
+        pv_rect(px, cx - 8, cy - 20, 17, 1, PV_RGB(255,225,81));
         pv_rect(px, cx, cy - 21, 1, 2, col_ink);
     }
     for (int r = 2; r <= 15; r++) {
         pv_arc_point(pos, r, &x, &y);
         pv_rect(px, cx + x, cy + y, 1, 2, PV_RGB(238,233,233));
     }
-    pv_rect(px, cx - 1, cy - 1, 3, 3, PV_RGB(80,22,57));
-    pv_rect(px, cx - 1, cy - 1, 2, 2, PV_RGB(210,103,156));
+    pv_rect(px, cx - 1, cy - 1, 3, 3, selected ? PV_RGB(80,60,20) : PV_RGB(80,22,57));
+    pv_rect(px, cx - 1, cy - 1, 2, 2, selected ? PV_RGB(210,164,60) : PV_RGB(210,103,156));
 }
 
 static const char *const pv_wet_names[DR_WET_MODES] = {"BASELINE", "DELAY", "SLIP"};
@@ -236,7 +242,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
                               param == DR_TAPE_SPEED ? "MODIFY" : knobs[i].label;
         int x = knobs[i].x, y = knobs[i].y;
         draw_knob(pixels, x, y, pos, sel, accent);
-        pv_center(pixels, x, y + 18, caption, sel ? accent : ink);
+        pv_center(pixels, x, y + 18, caption, sel ? PV_RGB(255,225,81) : ink);
         pv_lettering(pixels, x + 19, y - 3, buttons[i], dim);
     }
 
