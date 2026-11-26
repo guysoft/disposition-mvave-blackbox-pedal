@@ -22,6 +22,44 @@ static struct { ds_view view; dc_state panel; } state;
 static uint16_t pixels[240 * 240];
 static uint32_t phase, ms, seen_cycles, pulse_start;
 static uint32_t peak, shown_peak;
+static struct {
+    uint32_t version, count, clock, mode;
+    int16_t pcm[DR_CAPACITY];
+} saved;
+
+void *emu_loop(void) { return &saved; }
+uint32_t emu_loop_capacity(void) { return sizeof saved; }
+uint32_t emu_loop_save(void)
+{
+    if (!state.panel.params.frozen || !engine.params.frozen || !engine.valid) return 0;
+    saved.version = 1;
+    saved.count = engine.valid;
+    saved.clock = engine.tape_capture_clock;
+    saved.mode = engine.params.loop_mode;
+    uint32_t oldest = (engine.write - engine.valid) & DR_MASK;
+    for (uint32_t i = 0; i < saved.count; i++) saved.pcm[i] = engine.memory[(oldest + i) & DR_MASK];
+    return 16u + saved.count * 2u;
+}
+
+int emu_loop_restore(uint32_t length)
+{
+    if (saved.version != 1 || !saved.count || saved.count > DR_CAPACITY ||
+        saved.clock >= DR_TAPE_CLOCKS || saved.mode < DR_LOOP_TAPE ||
+        saved.mode >= DR_LOOP_MODES || length != 16u + saved.count * 2u) return 0;
+    dr_params p = engine.params;
+    p.tape_clock = (uint8_t)saved.clock;
+    p.loop_mode = (uint8_t)saved.mode;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < saved.count; i++) engine.memory[i] = saved.pcm[i];
+    engine.valid = engine.tape_fresh = saved.count;
+    engine.write = saved.count & DR_MASK;
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    state.panel.params = engine.params;
+    return 1;
+}
+
+uint32_t emu_hold(void) { return state.panel.params.frozen; }
 
 uint32_t emu_rate(void) { return DR_CODEC_RATE; }
 uint32_t emu_state_size(void) { return sizeof state; }
@@ -50,7 +88,9 @@ int32_t emu_sample(int32_t input, uint16_t keys, int32_t steps)
     if (phase >= DR_CODEC_RATE) {
         phase -= DR_CODEC_RATE;
         ms++;
-        if (dc_tick(&state.panel, keys, steps)) dr_configure(&engine, state.panel.params);
+        if (dc_tick(&state.panel, keys, steps) ||
+            engine.params.frozen != state.panel.params.frozen)
+            dr_configure(&engine, state.panel.params);
         if (engine.loop_cycles != seen_cycles && ms - pulse_start >= 310u) {
             seen_cycles = engine.loop_cycles;
             pulse_start = ms;

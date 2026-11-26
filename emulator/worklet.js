@@ -24,10 +24,15 @@ function signal(source, frame, rate) {
 }
 
 class Disposition extends AudioWorkletProcessor {
-  constructor({ processorOptions: { module } }) {
+  constructor({ processorOptions: { module, savedLoop } }) {
     super();
     this.core = new WebAssembly.Instance(module).exports;
     this.core.emu_init();
+    if (savedLoop?.length <= this.core.emu_loop_capacity() && savedLoop?.length >= 16) {
+      new Uint8Array(this.core.memory.buffer, this.core.emu_loop(), savedLoop.length).set(savedLoop);
+      this.core.emu_loop_restore(savedLoop.length);
+    }
+    this.held = Boolean(this.core.emu_hold());
     this.rate = this.core.emu_rate();
     this.state = new Uint8Array(this.core.memory.buffer, this.core.emu_state(),
       this.core.emu_state_size());
@@ -99,7 +104,14 @@ class Disposition extends AudioWorkletProcessor {
       this.snapshotAt = this.frame + Math.round(this.rate * 0.12);
       this.core.emu_snapshot();
       const state = this.state.slice();
-      this.port.postMessage(state, [state.buffer]);
+      this.port.postMessage({state}, [state.buffer]);
+    }
+    const held = Boolean(this.core.emu_hold());
+    if (held !== this.held) {
+      this.held = held;
+      const length = held ? this.core.emu_loop_save() : 0;
+      const loop = length ? new Uint8Array(this.core.memory.buffer, this.core.emu_loop(), length).slice() : null;
+      this.port.postMessage({loop}, loop ? [loop.buffer] : []);
     }
     return true;
   }

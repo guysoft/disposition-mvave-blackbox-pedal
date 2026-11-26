@@ -10,6 +10,7 @@ EMU_SOURCES = emulator/pedal.c firmware/dsp/realtime.c firmware/pedal/controls.c
 EMU_HEADERS = $(wildcard firmware/dsp/*.h firmware/pedal/*.h firmware/ui/*.h)
 EMU_ASSETS = emulator/index.html emulator/style.css emulator/app.js emulator/worklet.js
 EMU_EXPORTS = emu_rate emu_state_size emu_state emu_view emu_init emu_sample emu_tick_due emu_snapshot emu_draw
+EMU_EXPORTS += emu_loop emu_loop_capacity emu_loop_save emu_loop_restore emu_hold
 comma := ,
 
 .PHONY: all test demo serve sanitize firmware target-demo emulator test-emulator

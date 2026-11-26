@@ -7,6 +7,23 @@ const image = ctx.createImageData(240, 240);
 let audio, node, gain, stream, inputNode, renderer;
 let inputRequest = 0;
 let monitoring = false;
+const loopKey = "disposition-held-pcm-v1";
+function loadLoop() {
+  try {
+    const text = localStorage.getItem(loopKey);
+    if (text && text.length < 90000) return Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  } catch { /* Browser storage may be disabled. */ }
+}
+function storeLoop(loop) {
+  try {
+    if (!loop) localStorage.removeItem(loopKey);
+    else {
+      let bytes = "";
+      for (const value of loop) bytes += String.fromCharCode(value);
+      localStorage.setItem(loopKey, btoa(bytes));
+    }
+  } catch { /* Keep playing if the browser cannot save. */ }
+}
 
 function draw() {
   const pixels = new DataView(renderer.memory.buffer, renderer.emu_draw(), 240 * 240 * 2);
@@ -27,6 +44,11 @@ async function load() {
   const module = await WebAssembly.compile(await response.arrayBuffer());
   renderer = new WebAssembly.Instance(module).exports;
   renderer.emu_init();
+  const saved = loadLoop();
+  if (saved?.length >= 16 && saved.length <= renderer.emu_loop_capacity()) {
+    new Uint8Array(renderer.memory.buffer, renderer.emu_loop(), saved.length).set(saved);
+    renderer.emu_loop_restore(saved.length);
+  }
   renderer.emu_snapshot();
   draw();
   return module;
@@ -122,13 +144,16 @@ start.addEventListener("click", async () => {
     await audio.audioWorklet.addModule("worklet.js");
     node = new AudioWorkletNode(audio, "disposition", {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-      channelCount: 1, channelCountMode: "explicit", processorOptions: {module}
+      channelCount: 1, channelCountMode: "explicit", processorOptions: {module, savedLoop: loadLoop()}
     });
     gain = audio.createGain();
     gain.gain.value = 0;
     node.connect(gain).connect(audio.destination);
     const state = new Uint8Array(renderer.memory.buffer, renderer.emu_state(), renderer.emu_state_size());
-    node.port.onmessage = ({data}) => { state.set(data); draw(); };
+    node.port.onmessage = ({data}) => {
+      if (data.state) { state.set(data.state); draw(); }
+      else if ("loop" in data) storeLoop(data.loop);
+    };
     node.addEventListener("processorerror", () => {
       stopInput();
       $("controls").disabled = true;

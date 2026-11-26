@@ -7,6 +7,31 @@ import { runInNewContext } from "node:vm";
 
 const module = new WebAssembly.Module(readFileSync("build/emulator/pedal.wasm"));
 
+test("held PCM restores audibly; released and malformed loops do not", () => {
+  const core = new WebAssembly.Instance(module).exports;
+  core.emu_init();
+  for (let i = 0; i < core.emu_rate(); i++) core.emu_sample(i % 64 < 32 ? 1000000 : -1000000, 0, 0);
+  for (let i = 0; i < 1000; i++) core.emu_sample(0, 1 << 8, 0);
+  assert.equal(core.emu_hold(), 1);
+  const length = core.emu_loop_save();
+  assert.ok(length > 16);
+  const fresh = new WebAssembly.Instance(module).exports;
+  fresh.emu_init();
+  const dst = new Uint8Array(fresh.memory.buffer, fresh.emu_loop(), length);
+  dst.set(new Uint8Array(core.memory.buffer, core.emu_loop(), length));
+  assert.equal(fresh.emu_loop_restore(length - 1), 0);
+  assert.equal(fresh.emu_hold(), 0);
+  assert.equal(fresh.emu_loop_restore(length), 1);
+  assert.equal(fresh.emu_hold(), 1);
+  let peak = 0;
+  for (let i = 0; i < 1000; i++) peak = Math.max(peak, Math.abs(fresh.emu_sample(0, 0, 0)));
+  assert.ok(peak > 10000);
+  for (let i = 0; i < 1000; i++) fresh.emu_sample(0, 1 << 8, 0);
+  for (let i = 0; i < 1000; i++) fresh.emu_sample(0, 0, 0);
+  assert.equal(fresh.emu_hold(), 0);
+  assert.equal(fresh.emu_loop_save(), 0);
+});
+
 test("native and Wasm match for knob edits, capture, release and LCD rendering", () => {
   const core = new WebAssembly.Instance(module).exports;
   core.emu_init();
