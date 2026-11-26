@@ -300,7 +300,7 @@ static void dp_main(void)
     if (DP_GRANULAR) db_led_init();
     flash_supported = bb_flash_supported(FL_FAR(fl_jedec_ram)());
     int32_t master = fm1_adc_read(FM1_ADC_MASTER);
-    if (master >= 0) commands[0].gain = commands[1].gain = (uint32_t)(master * master) / 64u;
+    if (master >= 0) commands[0].gain = commands[1].gain = dr_master_gain((uint32_t)master);
     encoder.enc_prev = (uint8_t)(FM1_PR(FM1_PC, FM1_IN) & 3u);
     fm1_timer5_start(isr_timer5, 4);
     rx[DA_WORDS - 1u] = rx[2u * DA_WORDS - 1u] = (int32_t)DA_SENTINEL;
@@ -339,7 +339,7 @@ static void dp_main(void)
             int32_t value = fm1_adc_read(BB_ADC_KEYS);
             if (value >= 0) ladder = bb_ladder(value);
             value = fm1_adc_read(FM1_ADC_MASTER);
-            gain = value < 0 ? 0u : (uint32_t)(value * value) / 64u;
+            gain = value < 0 ? 0u : dr_master_gain((uint32_t)value);
         }
         if (ms != last_keys) {
             last_keys = ms;

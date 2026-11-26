@@ -40,7 +40,9 @@ const moduleReady = load().catch(error => {
 
 function setGain() {
   if (!gain) return;
-  const level = source.value === "live" && !monitoring ? 0 : (Number(volume.value) / 100) ** 2;
+  const position = Number(volume.value) / 50;
+  const level = source.value === "live" && !monitoring ? 0 :
+    position <= 1 ? position : 1 + (position - 1) * 0.5;
   gain.gain.setTargetAtTime(level, audio.currentTime, 0.01);
 }
 

@@ -449,7 +449,11 @@ int main(void)
     assert(dr_gain24(8388607, 16384) == 4194303);
     assert(dr_gain24(257, 16384) == 128); /* do not quantize bypass to PCM16 */
     assert(dr_gain24(-257, 0) == 0);
-    assert(dr_gain24(8388607, 99999) == 4194303);
+    assert(dr_gain24(8388607, 99999) == 8388607);
+    assert(dr_master_gain(0) == 0);
+    assert(dr_master_gain(512) > 16384 && dr_master_gain(512) < 16410);
+    assert(dr_master_gain(1023) == 32768);
+    assert(dr_gain24(-8388608, dr_master_gain(1023)) == -8388608);
     dr_init(&engine);
     dr_params p = engine.params;
     p.bypass = 1;

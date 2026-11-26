@@ -57,7 +57,7 @@ int32_t emu_sample(int32_t input, uint16_t keys, int32_t steps)
     }
     uint32_t magnitude = input < 0 ? 0u - (uint32_t)input : (uint32_t)input;
     if (magnitude > peak) peak = magnitude;
-    return dr_audio_sample(&audio, &engine, input, 16384, 1);
+    return dr_audio_sample(&audio, &engine, input, 32768, 1);
 }
 
 /* True when the next sample consumes encoder steps. */

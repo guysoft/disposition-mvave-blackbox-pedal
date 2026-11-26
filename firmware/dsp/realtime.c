@@ -395,9 +395,15 @@ int16_t dr_process(dr_engine *engine, int16_t input)
            engine->params.bypass ? input : dr_sat(effected);
 }
 
+uint32_t dr_master_gain(uint32_t adc)
+{
+    if (adc > 1023u) adc = 1023u;
+    return (adc * 32768u + 511u) / 1023u;
+}
+
 int32_t dr_gain24(int32_t sample, uint32_t gain)
 {
-    if (gain > 16384u) gain = 16384u; /* physical maximum: -6 dB */
+    if (gain > 32768u) gain = 32768u;
     sample = dr_limit(sample, -8388608, 8388607);
     return sample / 32768 * (int32_t)gain + sample % 32768 * (int32_t)gain / 32768;
 }

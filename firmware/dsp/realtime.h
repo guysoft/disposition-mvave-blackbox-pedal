@@ -68,6 +68,7 @@ uint32_t dr_envelope(const dr_grain *grain);
 int16_t dr_sat(int32_t value);
 int32_t dr_rj24(uint32_t word);
 int32_t dr_gain24(int32_t sample, uint32_t gain);
+uint32_t dr_master_gain(uint32_t adc);
 typedef struct {
     int16_t history[7], previous, current;
     uint32_t at, phase;
