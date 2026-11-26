@@ -42,6 +42,13 @@ class Disposition extends AudioWorkletProcessor {
     this.snapshotAt = 0;
     this.buttons = Array.from({length: 10}, () => ({down: false, active: false, until: 0, gap: 0}));
     this.port.onmessage = ({data}) => {
+      if (data.saveLoop) {
+        const length = this.core.emu_loop_save();
+        if (length) {
+          const loop = new Uint8Array(this.core.memory.buffer, this.core.emu_loop(), length).slice();
+          this.port.postMessage({loop}, [loop.buffer]);
+        }
+      }
       if (data.source !== undefined) {
         this.source = data.source;
         this.sourceStart = this.frame;
@@ -109,9 +116,7 @@ class Disposition extends AudioWorkletProcessor {
     const held = Boolean(this.core.emu_hold());
     if (held !== this.held) {
       this.held = held;
-      const length = held ? this.core.emu_loop_save() : 0;
-      const loop = length ? new Uint8Array(this.core.memory.buffer, this.core.emu_loop(), length).slice() : null;
-      this.port.postMessage({loop}, loop ? [loop.buffer] : []);
+      this.port.postMessage({held});
     }
     return true;
   }

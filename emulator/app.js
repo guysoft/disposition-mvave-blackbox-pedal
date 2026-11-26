@@ -152,7 +152,9 @@ start.addEventListener("click", async () => {
     const state = new Uint8Array(renderer.memory.buffer, renderer.emu_state(), renderer.emu_state_size());
     node.port.onmessage = ({data}) => {
       if (data.state) { state.set(data.state); draw(); }
-      else if ("loop" in data) storeLoop(data.loop);
+      else if (data.loop) storeLoop(data.loop);
+      else if (data.held) node.port.postMessage({saveLoop: true});
+      else if (data.held === false) storeLoop(null);
     };
     node.addEventListener("processorerror", () => {
       stopInput();
