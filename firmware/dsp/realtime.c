@@ -129,6 +129,9 @@ void dr_configure(dr_engine *engine, dr_params p)
         engine->slice_scan = 0;
     }
     dr_tape_configure(engine, &p);
+    p.overdub = p.overdub && engine->tape_rising && p.shared_clock && !p.bypass &&
+                p.loop_mode == DR_LOOP_TAPE && engine->tape_span;
+    if (!p.overdub) engine->dub_level = 0;
     if (p.frozen && engine->params.loop_mode != p.loop_mode && p.loop_mode == DR_LOOP_TAPE && engine->tape_span)
         engine->tape_phase = (engine->slice_start * DR_CODEC_RATE) % engine->tape_span;
     int clock_path_changed = p.shared_clock != engine->params.shared_clock;
@@ -457,6 +460,26 @@ static int dr_clock_input(uint32_t *phase, int32_t *sum, uint32_t rate, int16_t 
     return 1;
 }
 
+static void dr_tape_dub(dr_engine *e, uint32_t oldest, uint32_t index, uint32_t frac, int16_t input)
+{
+    if (e->dub_level < DR_TAPE_RAMP) e->dub_level++;
+    int32_t step = e->tape_step;
+    uint32_t distance = (uint32_t)(step < 0 ? -step : step);
+    uint32_t length = e->tape_span / DR_CODEC_RATE;
+    uint32_t boundary = step < 0 ? frac : DR_CODEC_RATE - frac;
+    /* Visit each crossed PCM position once, including at reverse/wrap
+     * and when the head skips positions at higher playback rates. */
+    for (; step < 0 ? boundary < distance : boundary <= distance; boundary += DR_CODEC_RATE) {
+        if (step > 0) index = index + 1u == length ? 0 : index + 1u;
+        uint32_t at = (oldest + index) & DR_MASK;
+        int32_t mix = e->dub_previous + (input - e->dub_previous) *
+                      (int32_t)(boundary * 8192u / distance) / 8192;
+        int32_t old = e->memory[at];
+        e->memory[at] = dr_sat(old + (mix / 2 - old / 8) * (int32_t)e->dub_level / (int32_t)DR_TAPE_RAMP);
+        if (step < 0) index = index ? index - 1u : length - 1u;
+    }
+}
+
 static int32_t dr_tape_play(dr_engine *e, int32_t input)
 {
     if (!e->tape_span) return 0;
@@ -508,6 +531,8 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
     uint32_t next = e->tape_phase - frac + DR_CODEC_RATE == e->tape_span ? 0 : index + 1u;
     int32_t a = e->memory[(oldest + index) & DR_MASK];
     int32_t b = e->memory[(oldest + next) & DR_MASK];
+    if (e->params.overdub) dr_tape_dub(e, oldest, index, frac, (int16_t)(input / 256));
+    e->dub_previous = (int16_t)(input / 256);
     int32_t phase = (int32_t)e->tape_phase + e->tape_step;
     if (phase < 0 || phase >= (int32_t)e->tape_span) {
         e->loop_cycles++;

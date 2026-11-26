@@ -280,7 +280,9 @@ static void dp_read_snapshot(void)
     screen_view.fault = audio_fault;
     screen_view.late = audio_late;
     screen_view.lcd_timeouts = fm1_lcd_timeouts;
+    uint8_t overdub = screen_view.params.overdub;
     screen_view.params = panel.params;
+    screen_view.params.overdub &= overdub;
 }
 
 static void dp_main(void)

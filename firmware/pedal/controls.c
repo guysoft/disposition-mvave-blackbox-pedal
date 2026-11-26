@@ -100,7 +100,20 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (s->passthrough) s->params.bypass ^= 1u;
         else s->params.wet_off ^= 1u;
     }
-    if (pressed & (1u << DC_RIGHT)) s->params.frozen ^= 1u;
+    const uint16_t right = 1u << DC_RIGHT;
+    int tapped = 0;
+    if (pressed & right) s->right_hold = 0;
+    if (s->stable & right) {
+        if (s->right_hold < DC_DUB_HOLD) s->right_hold++;
+    } else if ((old & right) && s->right_hold < DC_DUB_HOLD) {
+        s->params.frozen ^= 1u;
+        tapped = 1;
+    }
+    uint8_t dub = !s->passthrough && s->params.shared_clock &&
+                  s->params.loop_mode == DR_LOOP_TAPE && s->params.frozen &&
+                  ((s->stable & right) ? s->right_hold == DC_DUB_HOLD : (raw & DC_VIRTUAL_DUB) != 0);
+    int changed = tapped || dub != s->params.overdub;
+    s->params.overdub = dub;
     if (pressed & (1u << DC_HOME)) {
         s->panel_hold = 0;
         if (s->wet_picker || s->route_picker || s->loop_picker) {
@@ -117,7 +130,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
     }
     int panel_picker = s->view == DC_PEDAL_VIEW && (s->wet_picker || s->route_picker || s->loop_picker);
-    if (s->view == DC_DIPS_VIEW) return pressed != 0;
+    if (s->view == DC_DIPS_VIEW) return pressed != 0 || changed;
     if (panel_picker || s->view == DC_SWITCHES_VIEW) {
         int switches = s->view == DC_SWITCHES_VIEW;
         uint8_t *row = &s->switch_row;
@@ -153,12 +166,12 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             int32_t limit = s->wet_picker ? 2 : s->loop_picker ? (s->params.shared_clock ? 2 : 1) :
                             s->route_picker ? DR_ROUTES - 1 : last;
             uint8_t next = (uint8_t)dc_clamp(*cursor + dc_clamp(encoder, -limit, limit), 0, limit);
-            if (next == *cursor) return pressed != 0;
+            if (next == *cursor) return pressed != 0 || changed;
             *cursor = next;
             return 1;
         }
         /* Menu steps must not reach dc_adjust. */
-        return pressed != 0;
+        return pressed != 0 || changed;
     }
     if (s->view == DC_ADVANCED_VIEW && s->params.shared_clock &&
         s->params.loop_mode != DR_LOOP_GRAINS) {
@@ -228,7 +241,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             }
             return 1;
         }
-        if (raw & push) return pressed != 0;
+        if (raw & push) return pressed != 0 || changed;
         if (s->panel_nav) {
             if (s->panel_nav == 2) {
                 uint32_t cursor = s->panel_cursor;
@@ -247,11 +260,11 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                         s->params.loop_mode = (uint8_t)dc_clamp(s->params.loop_mode + encoder, 0, 1);
                     }
                 }
-                return pressed != 0 || encoder != 0;
+                return pressed != 0 || encoder != 0 || changed;
             }
             s->panel_cursor = (uint8_t)dc_clamp(s->panel_cursor + dc_clamp(encoder, -DC_PANEL_ITEMS, DC_PANEL_ITEMS),
                                                0, DC_PANEL_ITEMS - 1);
-            return pressed != 0 || encoder != 0;
+            return pressed != 0 || encoder != 0 || changed;
         }
     } else {
         static const uint8_t select[6] = {DR_SIZE, DR_DENSITY, DR_SPRAY, DR_DELAY, DR_REVERB, DR_MIX};
@@ -260,7 +273,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (pressed & (1u << DC_PUSH)) s->selected = (uint8_t)((s->selected + 1u) % DR_PARAMETERS);
     }
     if (encoder) dc_adjust(s, encoder);
-    return pressed != 0 || encoder != 0;
+    return pressed != 0 || encoder != 0 || changed;
 }
 
 const char *dc_name(uint32_t parameter)

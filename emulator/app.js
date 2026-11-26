@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const start = $("start"), source = $("source"), device = $("device");
 const monitor = $("monitor"), status = $("status"), volume = $("volume");
+const overdub = $("overdub");
 const canvas = $("lcd"), ctx = canvas.getContext("2d");
 const image = ctx.createImageData(240, 240);
 let audio, node, gain, stream, inputNode, renderer;
@@ -155,6 +156,11 @@ start.addEventListener("click", async () => {
       else if (data.loop) storeLoop(data.loop);
       else if (data.held) node.port.postMessage({saveLoop: true});
       else if (data.held === false) storeLoop(null);
+      else if ("dub" in data) {
+        overdub.disabled = data.dub === 0;
+        overdub.setAttribute("aria-pressed", String(data.dub === 2));
+        overdub.textContent = data.dub === 2 ? "Stop overdub" : "Hold overdub";
+      }
     };
     node.addEventListener("processorerror", () => {
       stopInput();
@@ -173,6 +179,8 @@ start.addEventListener("click", async () => {
 });
 
 source.addEventListener("change", () => applySource());
+overdub.addEventListener("click", () =>
+  node?.port.postMessage({overdub: overdub.getAttribute("aria-pressed") !== "true"}));
 device.addEventListener("change", () => applySource(device.value));
 volume.addEventListener("input", setGain);
 monitor.addEventListener("click", () => {

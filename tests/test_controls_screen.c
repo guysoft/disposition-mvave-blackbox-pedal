@@ -190,7 +190,31 @@ static void test_simultaneous_stomps(void)
     dc_init(&state, engine.params);
     for (uint32_t i = 0; i < 32; i++)
         dc_tick(&state, (1u << DC_LEFT) | (1u << DC_RIGHT), 0);
+    assert(state.params.wet_off && !state.params.frozen);
+    for (uint32_t i = 0; i < 11; i++) dc_tick(&state, 0, 0);
     assert(state.params.wet_off && state.params.frozen && !state.params.bypass);
+}
+
+static void test_overdub_gesture(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    state.params.shared_clock = 1;
+    state.params.loop_mode = DR_LOOP_TAPE;
+    const uint16_t right = 1u << DC_RIGHT;
+    for (unsigned i = 0; i < DC_DUB_HOLD + 20; i++) dc_tick(&state, right, 0);
+    for (unsigned i = 0; i < 11; i++) dc_tick(&state, 0, 0);
+    assert(!state.params.frozen && !state.params.overdub);
+    press(&state, DC_RIGHT);
+    assert(state.params.frozen && !state.params.overdub);
+    for (unsigned i = 0; i < DC_DUB_HOLD + 20; i++) dc_tick(&state, right, 0);
+    assert(state.params.frozen && state.params.overdub);
+    for (unsigned i = 0; i < 11; i++) dc_tick(&state, 0, 0);
+    assert(state.params.frozen && !state.params.overdub);
+    assert(dc_tick(&state, DC_VIRTUAL_DUB, 0) && state.params.overdub);
+    assert(dc_tick(&state, 0, 0) && !state.params.overdub);
+    press(&state, DC_RIGHT);
+    assert(!state.params.frozen && !state.params.overdub);
 }
 
 static void test_direct_panel(void)
@@ -258,6 +282,7 @@ static void test_direct_panel(void)
 int main(void)
 {
     dr_init(&engine);
+    test_overdub_gesture();
     dc_state state;
     dc_init(&state, engine.params);
     press(&state, DC_RIGHT);

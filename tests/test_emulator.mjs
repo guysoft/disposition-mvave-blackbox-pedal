@@ -12,6 +12,7 @@ test("held PCM restores audibly; released and malformed loops do not", () => {
   core.emu_init();
   for (let i = 0; i < core.emu_rate(); i++) core.emu_sample(i % 64 < 32 ? 1000000 : -1000000, 0, 0);
   for (let i = 0; i < 1000; i++) core.emu_sample(0, 1 << 8, 0);
+  for (let i = 0; i < 1000; i++) core.emu_sample(0, 0, 0);
   assert.equal(core.emu_hold(), 1);
   const length = core.emu_loop_save();
   assert.ok(length > 16);

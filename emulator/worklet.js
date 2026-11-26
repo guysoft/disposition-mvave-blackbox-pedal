@@ -33,6 +33,8 @@ class Disposition extends AudioWorkletProcessor {
       this.core.emu_loop_restore(savedLoop.length);
     }
     this.held = Boolean(this.core.emu_hold());
+    this.virtualDub = false;
+    this.dubStatus = 0;
     this.rate = this.core.emu_rate();
     this.state = new Uint8Array(this.core.memory.buffer, this.core.emu_state(),
       this.core.emu_state_size());
@@ -54,6 +56,7 @@ class Disposition extends AudioWorkletProcessor {
         this.sourceStart = this.frame;
       }
       if (data.steps) this.steps += data.steps;
+      if ("overdub" in data) this.virtualDub = Boolean(data.overdub) && this.core.emu_dub_status() !== 0;
       if (data.key !== undefined) {
         const button = this.buttons[data.key];
         if (data.down && !button.down) {
@@ -79,7 +82,7 @@ class Disposition extends AudioWorkletProcessor {
         b.gap = this.frame + debounce;
       }
     }
-    return keys;
+    return keys | (this.virtualDub ? 1 << 10 : 0);
   }
 
   process(inputs, outputs) {
@@ -117,6 +120,13 @@ class Disposition extends AudioWorkletProcessor {
     if (held !== this.held) {
       this.held = held;
       this.port.postMessage({held});
+    }
+    const dub = this.core.emu_dub_status();
+    if (dub !== this.dubStatus) {
+      if (!dub) this.virtualDub = false;
+      if (dub !== 2 && this.dubStatus === 2 && held) this.port.postMessage({held: true});
+      this.dubStatus = dub;
+      this.port.postMessage({dub});
     }
     return true;
   }

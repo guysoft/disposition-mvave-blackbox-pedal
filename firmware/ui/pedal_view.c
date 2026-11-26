@@ -292,7 +292,8 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     int loop_on = leds & DS_LED_LOOP;
     pv_status_led(pixels, 47, wet_on ? "WET ON" : "WET OFF",
                   wet_on ? 0x27ff : 0x31a6, wet_on ? 0x12cf : 0x2165, 0x09a8);
-    pv_status_led(pixels, 193, !enabled || view->params.bypass ? "LOOP N/A" : view->params.frozen ? "HELD" :
+    pv_status_led(pixels, 193, !enabled || view->params.bypass ? "LOOP N/A" : view->params.overdub ? "OVERDUB" :
+             view->params.frozen ? "HELD" :
              stepped_clock && view->tape_fresh < DR_CAPACITY ? "REFILLING" : "LISTENING",
              loop_on ? 0xf986 : 0x31a6, loop_on ? 0x680c : 0x2165,
              loop_on && view->params.frozen && view->loop_pulse ? 0x680c : 0x3809);

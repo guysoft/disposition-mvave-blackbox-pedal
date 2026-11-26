@@ -37,6 +37,7 @@ typedef struct {
     uint8_t loop_mode, tape_clock, tape_length, tape_speed, shared_clock, wet_off, routing;
     uint8_t slice_length;
     int8_t loop_modify;
+    uint8_t overdub;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -56,6 +57,8 @@ typedef struct {
     int32_t comb_damp[4];
     uint16_t tape_level, grain_level;
     uint16_t wet_level;
+    uint16_t dub_level;
+    int16_t dub_previous;
     uint8_t tape_rising;
     uint32_t tape_tick, tape_fresh, tape_phase, tape_span;
     uint32_t loop_cycles;

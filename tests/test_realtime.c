@@ -439,6 +439,37 @@ static void test_tape_routing(void)
     }
 }
 
+static void test_tape_overdub(void)
+{
+    for (unsigned speed = 0; speed < DR_TAPE_SPEEDS; speed++) {
+        dr_init(&engine);
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.tape_speed = speed;
+        p.wet_off = 1;
+        dr_configure(&engine, p);
+        dr_audio path = {0};
+        for (unsigned i = 0; i < 256; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
+        p.frozen = 1;
+        p.overdub = 1;
+        dr_configure(&engine, p);
+        uint32_t valid = engine.valid, write = engine.write;
+        for (unsigned i = 0; i < 4096; i++)
+            dr_audio_sample(&path, &engine, 512000, 32768, 1);
+        for (unsigned i = 0; i < valid; i++) assert(engine.memory[i] > 500 && engine.memory[i] <= 8000);
+        p.overdub = 0;
+        dr_configure(&engine, p);
+        uint32_t sum = 0;
+        for (unsigned i = 0; i < valid; i++) sum += (uint32_t)engine.memory[i];
+        int heard = 0;
+        for (unsigned i = 0; i < 4096; i++)
+            heard |= dr_audio_sample(&path, &engine, 0, 32768, 1) != 0;
+        for (unsigned i = 0; i < valid; i++) sum -= (uint32_t)engine.memory[i];
+        assert(heard && !sum && engine.write == write && engine.valid == valid && engine.params.frozen);
+    }
+}
+
 static void test_slice_modes(void)
 {
     dr_init(&engine);
@@ -482,6 +513,7 @@ static void test_slice_modes(void)
 int main(void)
 {
     test_slice_modes();
+    test_tape_overdub();
     assert(dr_rj24(0x00800000u) == -8388608);
     assert(dr_rj24(0xff7fffffu) == 8388607);
     assert(dr_rj24(0xffffffffu) == -1);

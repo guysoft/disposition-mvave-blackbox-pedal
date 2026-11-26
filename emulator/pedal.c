@@ -60,6 +60,11 @@ int emu_loop_restore(uint32_t length)
 }
 
 uint32_t emu_hold(void) { return state.panel.params.frozen; }
+uint32_t emu_dub_status(void)
+{
+    return engine.params.overdub ? 2u :
+        state.panel.params.frozen && engine.valid && engine.params.loop_mode == DR_LOOP_TAPE ? 1u : 0u;
+}
 
 uint32_t emu_rate(void) { return DR_CODEC_RATE; }
 uint32_t emu_state_size(void) { return sizeof state; }
