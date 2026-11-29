@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "../firmware/ui/pedal_view.h"
+#include "../firmware/boards/blackbox/battery.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -186,6 +187,24 @@ static void test_dial_positions(void)
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
 }
 
+static void test_battery(void)
+{
+    uint32_t mv = 0;
+    assert(db_battery_percent(&mv, -1) == 0 && mv == 0);
+    assert(db_battery_percent(&mv, 0) == 0 && mv == 0);
+    assert(db_battery_percent(&mv, 1024) == 0 && mv == 0);
+    assert(db_battery_percent(&mv, 500) == 1);
+    unsigned first = db_battery_percent(&mv, 650);
+    assert(first > 1 && first < 50);
+    unsigned last = first;
+    for (unsigned i = 0; i < 24; i++) {
+        unsigned current = db_battery_percent(&mv, 650);
+        assert(current >= last);
+        last = current;
+    }
+    assert(last == 101);
+}
+
 static void test_simultaneous_stomps(void)
 {
     dc_state state;
@@ -330,6 +349,7 @@ int main(void)
     assert(state.params.frozen);
     ds_view view = {0};
     guarded[0] = guarded[240u * 240u + 1u] = 0xface;
+    test_battery();
     for (uint32_t i = 0; i < DR_CAPACITY; i++) dr_process(&engine, (int16_t)(i * 19u));
     ds_snapshot(&view, &engine);
     for (uint32_t k = 0; k < DR_PARAMETERS; k++) {
