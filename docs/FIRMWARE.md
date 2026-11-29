@@ -277,7 +277,7 @@ for read-only preflight and `./flash.sh` for a supervised granular update.
 The default package must already be built for the current sources. Pass
 an explicit `.fwsc` path to select another validated granular build; keep
 its build directory and manifest intact. The script displays both source
-fingerprints, requires typing `FLASH` at the pedal, and uses the same
+fingerprints, requires entering `y` (or `Y`) at the pedal, and uses the same
 backup, identity, and runtime gates as `tools/pilot.py`. It does not
 retry or recover a failed install.
 

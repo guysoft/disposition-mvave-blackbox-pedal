@@ -68,8 +68,8 @@ fi
 if [[ ! -t 0 ]]; then printf 'Flash requires an interactive terminal.\n' >&2; exit 2; fi
 printf '\nStay at the pedal. Turn MASTER down, mute/disconnect amp or headphones,\n'
 printf 'keep power and USB stable, disconnect phone Bluetooth, and close editors and MIDI tools.\n'
-read -r -p 'Type FLASH to confirm all of the above and install this exact package: ' answer
-if [[ $answer != FLASH ]]; then printf 'Cancelled. Nothing written.\n'; exit 1; fi
+read -r -p 'Press y then Enter to confirm all of the above and install this exact package: ' answer
+if [[ $answer != [yY] ]]; then printf 'Cancelled. Nothing written.\n'; exit 1; fi
 printf 'Install log: %s\n' "$run"
 exec "$python" "$pilot" install "${common[@]}" --run-dir "$run" \
     --expected-before-source "$before" --confirm-package-sha256 "$sha" \
