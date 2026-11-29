@@ -269,6 +269,18 @@ DMA with stable boot/fault/deadline/LCD counters, supported flash, and near-zero
 MASTER gain. It reports physical LCD/audio as awaiting confirmation/unmeasured.
 It does not turn up the volume, play notes, declare analog audio passed or arm a
 subsequent installation.
+
+### Self-service Disposition update
+
+On the surveyed V17 already running Disposition, use `./flash.sh --check`
+for read-only preflight and `./flash.sh` for a supervised granular update.
+The default package must already be built for the current sources. Pass
+an explicit `.fwsc` path to select another validated granular build; keep
+its build directory and manifest intact. The script displays both source
+fingerprints, requires typing `FLASH` at the pedal, and uses the same
+backup, identity, and runtime gates as `tools/pilot.py`. It does not
+retry or recover a failed install.
+
 ### Routing in Shared Tape
 
 Select **Switches → Routing**. With Tape held and the wet side on, **Input**
