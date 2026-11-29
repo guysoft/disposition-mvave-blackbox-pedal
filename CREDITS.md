@@ -2,6 +2,9 @@
 
 Disposition's initial DSP and UI are original project code.
 
+Inspired in part by the Chase Bliss MOOD. Disposition is an independent
+project and is not affiliated with or endorsed by Chase Bliss.
+
 Platform source: Guy Sheffer's blackbox-fm1 work, Hügelton Felucca and Felucca BSP.
 Pinned loader core, package codecs, LCD and board adapters retain their original
 GPL-3.0-only/MPL-2.0 notices under `vendor/platform`; source licences and upstream
