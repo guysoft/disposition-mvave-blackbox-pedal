@@ -60,6 +60,12 @@ int emu_loop_restore(uint32_t length)
 }
 
 uint32_t emu_hold(void) { return state.panel.params.frozen; }
+uint32_t emu_stretch_status(void) { return state.panel.params.soft_stretch; }
+void emu_stretch_soft(uint32_t enabled)
+{
+    state.panel.params.soft_stretch = enabled != 0;
+    dr_configure(&engine, state.panel.params);
+}
 uint32_t emu_dub_status(void)
 {
     return engine.params.overdub ? 2u :
@@ -76,6 +82,7 @@ void emu_init(void)
     dr_init(&engine);
     dr_params startup = engine.params;
     startup.shared_clock = 1;
+    startup.soft_stretch = 1;
     startup.wet_mode = DR_WET_REVERB;
     startup.loop_mode = DR_LOOP_TAPE;
     dr_configure(&engine, startup);

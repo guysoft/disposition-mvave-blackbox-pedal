@@ -38,6 +38,7 @@ typedef struct {
     uint8_t slice_length;
     int8_t loop_modify;
     uint8_t overdub;
+    uint8_t soft_stretch;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -64,6 +65,8 @@ typedef struct {
     uint32_t loop_cycles;
     uint32_t slice_start, slice_phase, env_envelope;
     int32_t slice_scan;
+    uint32_t soft_age, soft_hop, soft_old_age, soft_head, soft_old_head;
+    int8_t soft_direction, soft_old_direction;
     int32_t tape_sum, tape_step;
     uint8_t tape_capture_clock, tape_mixed, reset_clock_input;
 } dr_engine;

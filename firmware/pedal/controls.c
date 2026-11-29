@@ -157,6 +157,8 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                        (s->params.shared_clock || !s->params.frozen)) {
                 s->loop_choice = s->params.shared_clock ? dc_loop_index(s->params.loop_mode) : s->params.loop_mode;
                 s->loop_picker = 1;
+            } else if (switches && *row == DC_STRETCH_ROW && !s->passthrough && s->params.shared_clock) {
+                s->params.soft_stretch ^= 1u;
             }
             return 1;
         }

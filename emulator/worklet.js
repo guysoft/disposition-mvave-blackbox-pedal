@@ -24,10 +24,11 @@ function signal(source, frame, rate) {
 }
 
 class Disposition extends AudioWorkletProcessor {
-  constructor({ processorOptions: { module, savedLoop } }) {
+  constructor({ processorOptions: { module, savedLoop, softStretch } }) {
     super();
     this.core = new WebAssembly.Instance(module).exports;
     this.core.emu_init();
+    this.core.emu_stretch_soft(softStretch ? 1 : 0);
     if (savedLoop?.length <= this.core.emu_loop_capacity() && savedLoop?.length >= 16) {
       new Uint8Array(this.core.memory.buffer, this.core.emu_loop(), savedLoop.length).set(savedLoop);
       this.core.emu_loop_restore(savedLoop.length);
@@ -56,6 +57,7 @@ class Disposition extends AudioWorkletProcessor {
         this.sourceStart = this.frame;
       }
       if (data.steps) this.steps += data.steps;
+      if ("softStretch" in data) this.core.emu_stretch_soft(data.softStretch ? 1 : 0);
       if ("overdub" in data) this.virtualDub = Boolean(data.overdub) && this.core.emu_dub_status() !== 0;
       if (data.key !== undefined) {
         const button = this.buttons[data.key];
@@ -114,7 +116,7 @@ class Disposition extends AudioWorkletProcessor {
       this.snapshotAt = this.frame + Math.round(this.rate * 0.12);
       this.core.emu_snapshot();
       const state = this.state.slice();
-      this.port.postMessage({state}, [state.buffer]);
+      this.port.postMessage({state, softStretch: this.core.emu_stretch_status()}, [state.buffer]);
     }
     const held = Boolean(this.core.emu_hold());
     if (held !== this.held) {

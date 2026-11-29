@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const start = $("start"), source = $("source"), device = $("device");
 const monitor = $("monitor"), status = $("status"), volume = $("volume");
 const overdub = $("overdub");
+const stretch = $("stretch");
 const canvas = $("lcd"), ctx = canvas.getContext("2d");
 const image = ctx.createImageData(240, 240);
 let audio, node, gain, stream, inputNode, renderer;
@@ -145,14 +146,19 @@ start.addEventListener("click", async () => {
     await audio.audioWorklet.addModule("worklet.js");
     node = new AudioWorkletNode(audio, "disposition", {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-      channelCount: 1, channelCountMode: "explicit", processorOptions: {module, savedLoop: loadLoop()}
+      channelCount: 1, channelCountMode: "explicit",
+      processorOptions: {module, savedLoop: loadLoop(), softStretch: stretch.value === "soft"}
     });
     gain = audio.createGain();
     gain.gain.value = 0;
     node.connect(gain).connect(audio.destination);
     const state = new Uint8Array(renderer.memory.buffer, renderer.emu_state(), renderer.emu_state_size());
     node.port.onmessage = ({data}) => {
-      if (data.state) { state.set(data.state); draw(); }
+      if (data.state) {
+        state.set(data.state);
+        stretch.value = data.softStretch ? "soft" : "slice";
+        draw();
+      }
       else if (data.loop) storeLoop(data.loop);
       else if (data.held) node.port.postMessage({saveLoop: true});
       else if (data.held === false) storeLoop(null);
@@ -179,6 +185,7 @@ start.addEventListener("click", async () => {
 });
 
 source.addEventListener("change", () => applySource());
+stretch.addEventListener("change", () => node?.port.postMessage({softStretch: stretch.value === "soft"}));
 overdub.addEventListener("click", () =>
   node?.port.postMessage({overdub: overdub.getAttribute("aria-pressed") !== "true"}));
 device.addEventListener("change", () => applySource(device.value));

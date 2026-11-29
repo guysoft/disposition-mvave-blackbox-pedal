@@ -123,10 +123,14 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.tape_speed = (uint8_t)dr_limit(p.tape_speed, 0, DR_TAPE_SPEEDS - 1);
     p.slice_length = (uint8_t)dr_limit(p.slice_length, 1, 100);
     p.loop_modify = (int8_t)dr_limit(p.loop_modify, -16, 16);
-    if ((!engine->params.frozen && p.frozen) || engine->params.loop_mode != p.loop_mode) {
+    p.soft_stretch = p.soft_stretch != 0;
+    int stretch_changed = p.loop_mode == DR_LOOP_STRETCH &&
+                          p.soft_stretch != engine->params.soft_stretch;
+    if ((!engine->params.frozen && p.frozen) || engine->params.loop_mode != p.loop_mode || stretch_changed) {
         engine->slice_start = engine->tape_phase / DR_CODEC_RATE;
         engine->slice_phase = engine->env_envelope = 0;
         engine->slice_scan = 0;
+        engine->soft_hop = 0;
     }
     dr_tape_configure(engine, &p);
     p.overdub = p.overdub && engine->tape_rising && p.shared_clock && !p.bypass &&
@@ -480,6 +484,71 @@ static void dr_tape_dub(dr_engine *e, uint32_t oldest, uint32_t index, uint32_t 
     }
 }
 
+static uint32_t dr_soft_hop(const dr_engine *e)
+{
+    uint32_t size = (e->valid * e->params.slice_length + 99u) / 100u;
+    uint32_t half = size / 2u;
+    return (half ? half : 1u) * DR_CODEC_RATE;
+}
+
+static int32_t dr_soft_read(const dr_engine *e, uint32_t oldest, uint32_t position)
+{
+    uint32_t index = position / DR_CODEC_RATE;
+    uint32_t next = index + 1u == e->valid ? 0u : index + 1u;
+    int32_t a = e->memory[(oldest + index) & DR_MASK];
+    int32_t b = e->memory[(oldest + next) & DR_MASK];
+    return a + (b - a) * (int32_t)((position % DR_CODEC_RATE) >> 1) / (int32_t)DR_RATE;
+}
+
+static uint32_t dr_soft_position(uint32_t anchor, uint32_t age, int reverse, uint32_t span)
+{
+    return reverse ? (anchor + span - age % span) % span : (anchor + age) % span;
+}
+
+static int32_t dr_soft_stretch(dr_engine *e, uint32_t oldest)
+{
+    /* First half of a Hann window in Q12. The retiring head gets
+     * its complement, so constant PCM stays at the same level. */
+    static const uint16_t hann[] = {
+        0, 39, 156, 345, 600, 910, 1264, 1648, 2048,
+        2448, 2832, 3186, 3496, 3751, 3940, 4057, 4096,
+    };
+    uint32_t span = e->valid * DR_CODEC_RATE;
+    if (!e->soft_hop) {
+        e->soft_hop = e->soft_old_age = dr_soft_hop(e);
+        e->soft_age = 0;
+        e->soft_direction = e->soft_old_direction = e->params.loop_modify < 0 ? -1 : 1;
+        e->soft_head = (e->slice_start % e->valid) * DR_CODEC_RATE;
+        /* Start both reads in phase so engaging Soft doesn't start with a dip. */
+        e->soft_old_head = dr_soft_position(e->soft_head, e->soft_old_age,
+                                           e->soft_old_direction > 0, span);
+    }
+    uint32_t now = dr_soft_position(e->soft_head, e->soft_age, e->soft_direction < 0, span);
+    uint32_t old = dr_soft_position(e->soft_old_head, e->soft_old_age + e->soft_age,
+                                   e->soft_old_direction < 0, span);
+    uint32_t ratio = ((e->soft_age >> 10) * 4096u) / (e->soft_hop >> 10);
+    if (ratio > 4095u) ratio = 4095u;
+    uint32_t i = ratio >> 8;
+    int32_t weight = hann[i] + (int32_t)((hann[i + 1u] - hann[i]) * (ratio & 255u) / 256u);
+    int32_t a = dr_soft_read(e, oldest, old), b = dr_soft_read(e, oldest, now);
+    int32_t out = (a * (4096 - weight) + b * weight) / 4096;
+    uint32_t rate = dr_tape_rates[e->params.tape_clock];
+    e->tape_phase = weight < 2048 ? old : now;
+    e->soft_age += rate;
+    if (e->soft_age >= e->soft_hop) {
+        e->soft_age -= e->soft_hop;
+        e->soft_old_head = e->soft_head;
+        e->soft_old_direction = e->soft_direction;
+        e->soft_old_age = e->soft_hop;
+        int32_t step = (int32_t)(e->soft_hop / 16u) * e->params.loop_modify;
+        e->soft_head = dr_soft_position(e->soft_head, (uint32_t)(step < 0 ? -step : step), step < 0, span);
+        if (step) e->soft_direction = step < 0 ? -1 : 1;
+        e->soft_hop = dr_soft_hop(e); /* Apply LENGTH at the next grain boundary. */
+        e->loop_cycles++;
+    }
+    return out;
+}
+
 static int32_t dr_tape_play(dr_engine *e, int32_t input)
 {
     if (!e->tape_span) return 0;
@@ -491,6 +560,8 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
         return 0;
     }
     uint32_t oldest = (e->write - e->valid) & DR_MASK;
+    if (e->params.loop_mode == DR_LOOP_STRETCH && e->params.soft_stretch)
+        return dr_soft_stretch(e, oldest) * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
     if (e->params.loop_mode != DR_LOOP_TAPE) {
         uint32_t size = (e->valid * e->params.slice_length + 99u) / 100u;
         uint32_t span = size * DR_CODEC_RATE;

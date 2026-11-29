@@ -470,6 +470,48 @@ static void test_tape_overdub(void)
     }
 }
 
+static void test_soft_stretch(void)
+{
+    dr_init(&engine);
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    p.loop_mode = DR_LOOP_STRETCH;
+    p.tape_clock = 5;
+    p.slice_length = 25;
+    p.mix = 32767;
+    p.wet_off = 1;
+    dr_configure(&engine, p);
+    dr_audio path = {0};
+    /* Constant signal finds gain holes at overlaps; use actual capture clock. */
+    for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+        dr_audio_sample(&path, &engine, 4096 * 256, 32768, 1);
+    p.frozen = p.soft_stretch = 1;
+    dr_configure(&engine, p);
+    uint32_t valid = engine.valid, write = engine.write;
+    for (unsigned i = 0; i < 400; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    uint32_t head = engine.soft_head, cycles = engine.loop_cycles;
+    for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+        assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == 4095 * 256);
+    assert(engine.soft_head == head && engine.loop_cycles > cycles);
+    p.loop_modify = -16;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < DR_CODEC_RATE / 2; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert(engine.soft_direction == -1 && engine.soft_old_direction == -1);
+    /* Away from a hop, the audible read head really runs backwards. */
+    while (engine.soft_age > engine.soft_hop / 4u)
+        dr_audio_sample(&path, &engine, 0, 32768, 1);
+    uint32_t previous = engine.tape_phase;
+    dr_audio_sample(&path, &engine, 0, 32768, 1);
+    dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert((previous + valid * DR_CODEC_RATE - engine.tape_phase) % (valid * DR_CODEC_RATE) ==
+           2 * dr_tape_rates[p.tape_clock]);
+    p.soft_stretch = 0;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < 400; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert(engine.params.frozen && engine.valid == valid && engine.write == write);
+    for (unsigned i = 0; i < valid; i++) assert(engine.memory[i] == 4096);
+}
+
 static void test_slice_modes(void)
 {
     dr_init(&engine);
@@ -513,6 +555,7 @@ static void test_slice_modes(void)
 int main(void)
 {
     test_slice_modes();
+    test_soft_stretch();
     test_tape_overdub();
     assert(dr_rj24(0x00800000u) == -8388608);
     assert(dr_rj24(0xff7fffffu) == 8388607);

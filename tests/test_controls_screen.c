@@ -283,6 +283,21 @@ int main(void)
 {
     dr_init(&engine);
     test_overdub_gesture();
+    dc_state stretch;
+    dc_init(&stretch, engine.params);
+    stretch.view = DC_SWITCHES_VIEW;
+    stretch.params.shared_clock = 1;
+    stretch.params.loop_mode = DR_LOOP_STRETCH;
+    stretch.params.frozen = 1;
+    dc_tick(&stretch, 0, DC_STRETCH_ROW);
+    assert(stretch.switch_row == DC_STRETCH_ROW);
+    press(&stretch, DC_PUSH);
+    assert(stretch.params.soft_stretch && stretch.params.frozen && stretch.params.loop_mode == DR_LOOP_STRETCH);
+    press(&stretch, DC_PUSH);
+    assert(!stretch.params.soft_stretch && stretch.params.frozen);
+    stretch.passthrough = 1;
+    press(&stretch, DC_PUSH);
+    assert(!stretch.params.soft_stretch);
     dc_state state;
     dc_init(&state, engine.params);
     press(&state, DC_RIGHT);
