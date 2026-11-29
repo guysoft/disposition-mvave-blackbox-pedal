@@ -162,6 +162,8 @@ static void test_dial_positions(void)
     view.params.tape_clock = 5;
     pv_draw(guarded + 1, &view, DR_CLOCK);
     assert(guarded[1 + 93 * 240 + 120] == pointer); /* straight up at 12K */
+    assert(guarded[1 + 95 * 240 + 104] == 0x0aff); /* Tile behind the knob. */
+    assert(guarded[1 + 107 * 240 + 120] == 0x33d3); /* Plum hub, not recolored. */
     assert(guarded[1 + 117 * 240 + 110] != pointer);
     view.params.tape_clock = DR_TAPE_CLOCKS - 1;
     pv_draw(guarded + 1, &view, DR_CLOCK);
