@@ -257,6 +257,13 @@ static void test_direct_panel(void)
     assert(state.params.wet_mode == DR_WET_REVERB);
     press(&state, DC_PUSH);
     assert(state.panel_switch == DC_PANEL_ROUTE);
+    dc_tick(&state, 0, 1);
+    ds_view route_view = {.params = state.params};
+    pv_draw_panel(guarded + 1, &route_view, &state, 0);
+    assert(guarded[1 + 146 * 240 + 95] == 0x0aff);  /* Focus fills the card. */
+    assert(guarded[1 + 148 * 240 + 120] == 0x8318); /* Active middle detent. */
+    assert(guarded[1 + 146 * 240 + 22] == 0x0501);
+    assert(guarded[1 + 146 * 240 + 168] == 0x0501);
     dc_tick(&state, 0, 2);
     assert(state.params.routing == DR_ROUTE_LOOP);
     press(&state, DC_PUSH);

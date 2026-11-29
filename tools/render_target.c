@@ -20,9 +20,11 @@ int main(int argc, char **argv)
     int tape_preview = 0;
     if (argc == 4) {
         if (!strcmp(argv[3], "pedal")) panel.view = DC_PEDAL_VIEW;
-        if (!strcmp(argv[3], "tape-panel") || !strcmp(argv[3], "tape-pulse")) {
+        if (!strcmp(argv[3], "tape-panel") || !strcmp(argv[3], "tape-pulse") ||
+            !strcmp(argv[3], "route-focus")) {
             panel.view = DC_PEDAL_VIEW;
             tape_preview = !strcmp(argv[3], "tape-pulse") ? 2 : 1;
+            if (!strcmp(argv[3], "route-focus")) panel.panel_switch = DC_PANEL_ROUTE;
         }
         if (!strcmp(argv[3], "switches")) panel.view = DC_SWITCHES_VIEW;
         if (!strcmp(argv[3], "dips")) panel.view = DC_DIPS_VIEW;
@@ -38,7 +40,7 @@ int main(int argc, char **argv)
         }
     }
     if (argc != 3 && (argc != 4 || panel.view == DC_ADVANCED_VIEW)) {
-        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|tape-panel|tape-pulse|switches|dips|delay|slip|slip-reverse]\n", argv[0]);
+        fprintf(stderr, "usage: %s audio.wav screen.ppm [pedal|tape-panel|tape-pulse|route-focus|switches|dips|delay|slip|slip-reverse]\n", argv[0]);
         return 2;
     }
     FILE *wav = fopen(argv[1], "wb");
@@ -59,6 +61,7 @@ int main(int argc, char **argv)
         p.tape_clock = 5; /* 12K, noon */
         p.tape_speed = 4; /* half-speed forward, noon */
         p.wet_mode = DR_WET_DELAY;
+        if (panel.panel_switch == DC_PANEL_ROUTE) p.routing = DR_ROUTE_BOTH;
         dr_configure(&engine, p);
     }
     if (wet != DR_WET_BASELINE) {

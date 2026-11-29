@@ -190,14 +190,17 @@ static const char *const pv_loop_names[] = {"GRAINS", "TAPE", "ENV", "STRETCH"};
 static const char *const pv_route_names[DR_ROUTES] = {"INPUT", "BOTH", "LOOP"};
 
 static void pv_toggle(uint16_t *px, int x, int y, const char *title, const char *value,
-                      int position, uint16_t accent)
+                      int position, uint16_t accent, int focused)
 {
-    pv_frame(px, x - 35, y, 70, 28, PV_RGB(7,34,45), PV_RGB(52,84,100));
-    pv_center(px, x, y + 2, title, PV_RGB(182,182,190));
+    const uint16_t focus = PV_RGB(255,225,81), dark = PV_RGB(25,18,27);
+    uint16_t active = focused ? dark : accent;
+    pv_frame(px, x - 35, y, 70, 28, focused ? focus : PV_RGB(7,34,45),
+             focused ? focus : PV_RGB(52,84,100));
+    pv_center(px, x, y + 2, title, focused ? dark : PV_RGB(182,182,190));
     for (int i = 0; i < 3; i++)
         pv_rect(px, x - 12 + i * 10 - (i == 1), y + 13, i == 1 ? 7 : 5, 2,
-                i == position ? accent : PV_RGB(135,103,179));
-    pv_center(px, x, y + 17, value, accent);
+                i == position ? active : focused ? PV_RGB(193,156,64) : PV_RGB(135,103,179));
+    pv_center(px, x, y + 17, value, active);
 }
 
 static void pv_status_led(uint16_t *px, int x, const char *text, uint16_t core, uint16_t halo, uint16_t dim)
@@ -253,15 +256,15 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
 
     const char *wet_name = wet < DR_WET_MODES ? pv_wet_names[wet] : "UNKNOWN";
     pv_toggle(pixels, 47, 135, "WET MODE", wet_name, (int)dc_wet_index(wet),
-              cursor == DC_PANEL_WET ? col_ink : accents[0]);
+              accents[0], cursor == DC_PANEL_WET);
     uint32_t loop = view->params.loop_mode;
     pv_toggle(pixels, 193, 135, loop == DR_LOOP_STRETCH && view->params.soft_stretch ? "SOFT STRETCH" : "LOOP MODE",
               loop < DR_LOOP_MODES ? pv_loop_names[loop] : "UNKNOWN",
               view->params.shared_clock ? (int)dc_loop_index(loop) : (int)loop,
-              cursor == DC_PANEL_LOOP ? col_ink : accents[2]);
+              accents[2], cursor == DC_PANEL_LOOP);
     int routed = !passthrough && tape && view->params.shared_clock && view->params.routing < DR_ROUTES;
     pv_toggle(pixels, 120, 135, "ROUTE", routed ? pv_route_names[view->params.routing] : "N/A",
-              routed ? view->params.routing : -1, cursor == DC_PANEL_ROUTE ? col_ink : accents[1]);
+              routed ? view->params.routing : -1, accents[1], cursor == DC_PANEL_ROUTE);
 
     char val[24];
     selected = dc_parameter(&view->params, selected);
