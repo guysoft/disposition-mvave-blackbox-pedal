@@ -187,6 +187,14 @@ static void test_dial_positions(void)
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
 }
 
+static unsigned battery_fill(uint16_t color)
+{
+    unsigned count = 0;
+    for (unsigned x = 82; x < 145; x++)
+        count += guarded[1 + 17 * 240 + x] == color;
+    return count;
+}
+
 static void test_battery(void)
 {
     uint32_t mv = 0;
@@ -203,6 +211,21 @@ static void test_battery(void)
         last = current;
     }
     assert(last == 101);
+
+    ds_view view = {.params = engine.params};
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(battery_fill(0x28fe) == 0 && battery_fill(0xb76f) == 0 && battery_fill(0xbe07) == 0);
+    view.battery = 13;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(battery_fill(0x28fe) == 1);
+    view.battery = 88;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(battery_fill(0xb76f) == 11);
+    view.battery = 101;
+    view.battery_usb = 1;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(battery_fill(0xbe07) == 13);
+    assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
 }
 
 static void test_simultaneous_stomps(void)

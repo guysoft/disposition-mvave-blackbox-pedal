@@ -9,6 +9,7 @@ typedef struct {
     uint32_t valid, write, source, rejected;
     uint32_t tape_fresh, loop_cycles;
     uint8_t tape_capture_clock, tape_mixed, loop_pulse;
+    uint8_t battery, battery_usb; /* 0 unknown, 1..101 encode 0..100%; USB host, not charger state. */
     uint32_t blocks, max_us, late, fault, input_peak, output_peak, lcd_timeouts;
 } ds_view;
 enum { DS_LED_WET = 1u, DS_LED_LOOP = 2u };

@@ -29,6 +29,7 @@
 #include "../pedal/controls.c"
 #include "../ui/screen.c"
 #include "../ui/pedal_view.c"
+#include "../boards/blackbox/battery.h"
 extern void isr_timer5(void), isr_alnk0(void);
 static const char dp_image_identity[] __attribute__((used)) =
     "Disposition/v17/" DP_MODE_TAG "/" DP_SOURCE_HEX;
@@ -329,6 +330,8 @@ static void dp_main(void)
     uint32_t seen_loop_cycles = 0, loop_pulse_start = 0u - 310u;
     uint8_t loop_pulse = 0;
     uint8_t led_mask = 0;
+    uint32_t last_battery = 0u - 1000u, battery_filtered = 0;
+    uint8_t battery = 0;
     for (;;) {
         uint32_t ms = dp_now_ms();
         if (screen_frozen && ms - screen_lease_ms > DP_SCREEN_LEASE_MS) screen_frozen = 0;
@@ -351,6 +354,11 @@ static void dp_main(void)
             if (value >= 0) ladder = bb_ladder(value);
             value = fm1_adc_read(FM1_ADC_MASTER);
             gain = value < 0 ? 0u : dr_master_gain((uint32_t)value);
+            if (ms - last_battery >= 1000u) {
+                last_battery = ms;
+                battery = (uint8_t)db_battery_percent(&battery_filtered, fm1_adc_read(FM1_ADC_BATT));
+                if (!battery) battery_filtered = 0;
+            }
         }
         if (ms != last_keys) {
             last_keys = ms;
@@ -399,6 +407,8 @@ static void dp_main(void)
             last_frame = ms;
             dp_read_snapshot();
             screen_view.loop_pulse = loop_pulse;
+            screen_view.battery = battery;
+            screen_view.battery_usb = usb.config && !usb.suspended;
             pv_draw_panel(framebuffer, &screen_view, &panel, !DP_GRANULAR);
             row = 0;
         }

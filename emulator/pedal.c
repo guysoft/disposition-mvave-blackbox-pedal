@@ -123,6 +123,7 @@ int emu_tick_due(void) { return phase + 1000u >= DR_CODEC_RATE; }
 void emu_snapshot(void)
 {
     ds_snapshot(&state.view, &engine);
+    state.view.battery = 88; /* Simulated 87%; no BlackBox ADC in the browser. */
     state.view.input_peak = shown_peak;
     state.view.loop_pulse = ms - pulse_start < 180u;
 }

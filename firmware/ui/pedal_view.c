@@ -193,6 +193,36 @@ static void pv_toggle(uint16_t *px, int x, int y, const char *title, const char 
     pv_center(px, x, y + 17, value, active);
 }
 
+static void pv_battery(uint16_t *px, const ds_view *view, int left, int right, int y)
+{
+    uint16_t outline = PV_RGB(214,209,222);
+    unsigned pct = view->battery ? view->battery - 1u : 0;
+    char label[5] = "--%";
+    if (view->battery) {
+        unsigned at = 0;
+        if (pct == 100) label[at++] = '1';
+        if (pct >= 10) label[at++] = (char)('0' + pct / 10u % 10u);
+        label[at++] = (char)('0' + pct % 10u);
+        label[at++] = '%';
+        label[at] = '\0';
+    }
+    int width = 22 + pv_lettering(0, 0, 0, label, outline);
+    int x = left + (right - left - width) / 2;
+    pv_rect(px, x, y, 17, 1, outline);
+    pv_rect(px, x, y + 8, 17, 1, outline);
+    pv_rect(px, x, y + 1, 1, 7, outline);
+    pv_rect(px, x + 16, y + 1, 1, 7, outline);
+    pv_rect(px, x + 17, y + 3, 2, 3, outline);
+    pv_rect(px, x + 2, y + 2, 13, 5, PV_RGB(70,62,86));
+    if (pct) {
+        unsigned fill = pct * 13u / 100u;
+        uint16_t color = view->battery_usb ? PV_RGB(1,247,242) :
+                         pct < 15 ? PV_RGB(255,196,64) : PV_RGB(111,247,187);
+        pv_rect(px, x + 2, y + 2, fill ? (int)fill : 1, 5, color);
+    }
+    pv_lettering(px, x + 22, y, label, PV_RGB(240,237,242));
+}
+
 static void pv_status_led(uint16_t *px, int x, const char *text, uint16_t core, uint16_t halo, uint16_t dim)
 {
     for (int dy = -8; dy <= 8; dy++)
@@ -221,9 +251,11 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     pv_rect(pixels, 12, 5, 216, 1, PV_RGB(38,16,45));
     pv_rect(pixels, 15, 4, 180, 1, PV_RGB(158,72,141));
     pv_rect(pixels, 16, 235, 208, 1, PV_RGB(128,46,111));
-    pv_lettering(pixels, 12, 12, "DISPOSITION", mint);
+    int brand_end = 12 + pv_lettering(pixels, 12, 12, "DISPOSITION", mint);
     const char *title = "PERFORMANCE";
-    pv_lettering(pixels, 228 - pv_lettering(0, 0, 0, title, ink), 12, title, ink);
+    int title_x = 228 - pv_lettering(0, 0, 0, title, ink);
+    pv_lettering(pixels, title_x, 12, title, ink);
+    pv_battery(pixels, view, brand_end, title_x, 13);
     pv_rect(pixels, 12, 24, 216, 1, PV_RGB(86,48,113));
     pv_center(pixels, 47, 30, "WET", accents[0]);
     pv_center(pixels, 120, 30, "SHARED", accents[1]);

@@ -89,6 +89,7 @@ int main(int argc, char **argv)
     }
     ds_view view = {0};
     ds_snapshot(&view, &engine);
+    if (tape_preview) view.battery = 88; /* Simulated 87% for the panel fixtures. */
     if (tape_preview == 2) view.loop_pulse = 1; /* illustrate the transient LED frame */
     panel.params = engine.params;
     pv_draw_panel(pixels, &view, &panel, 0);
