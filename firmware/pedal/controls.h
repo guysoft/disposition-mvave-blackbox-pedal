@@ -17,7 +17,7 @@ typedef struct {
     uint8_t wet_picker, wet_choice;
     uint8_t route_picker, route_choice;
     uint8_t loop_picker, loop_choice;
-    uint8_t panel_nav, panel_cursor;
+    uint8_t panel_switch; /* Zero when a knob is focused. */
     uint16_t panel_hold, right_hold;
 } dc_state;
 extern const uint8_t dc_panel_knobs[DC_PANEL_KNOBS];

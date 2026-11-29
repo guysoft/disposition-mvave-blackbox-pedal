@@ -68,10 +68,10 @@ Turn PARA to move the highlight up/down and press it to select. On the
 granular build, selecting Wet Mode opens a picker with Baseline, Delay and Slip.
 Turn to highlight a mode, then press to apply it. HOME cancels the picker
 without applying; otherwise it cycles pages. Read-only rows do not open a picker.
-The pedal starts on Performance. A short PARA click cycles the six knobs,
-then Wet Mode, Route, and Loop Mode. Turning sets the focused control;
-the focused knob is yellow. Hold PARA for about 450 ms to jump to any
-control, then press to select. In a picker, turn and press to apply or
+The pedal starts on Performance. Tap PARA to move down each column
+(Wet, Shared, Loop), then across Wet Mode, Route, and Loop Mode.
+Hold PARA for about 450 ms to move back one control. Turning sets the
+focused control; the focused knob is yellow. In a picker, turn and press to apply or
 press HOME to cancel. Routing is also editable from Switches. MASTER is
 physical only. The DIPs page is an unimplemented placeholder.
 

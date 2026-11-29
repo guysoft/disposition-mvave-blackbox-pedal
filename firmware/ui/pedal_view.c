@@ -222,7 +222,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     int tape = view->params.loop_mode != DR_LOOP_GRAINS;
     int stepped_clock = tape || view->params.shared_clock;
     uint32_t selected = panel->selected;
-    int cursor = panel->panel_nav ? panel->panel_cursor : -1;
+    uint32_t cursor = panel->panel_switch;
     pv_rect(pixels, 0, 0, 240, 240, PV_RGB(10,10,20));
     pv_frame(pixels, 4, 4, 232, 232, PV_RGB(3,15,24), PV_RGB(83,37,81));
     pv_rect(pixels, 12, 5, 216, 1, PV_RGB(38,16,45));
@@ -237,7 +237,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     pv_center(pixels, 193, 30, "LOOP", accents[2]);
 
     for (int i = 0; i < DC_PANEL_KNOBS; i++) {
-        int sel = cursor < 0 ? knobs[i].param == selected : cursor == i;
+        int sel = !cursor && knobs[i].param == selected;
         uint32_t param = dc_parameter(&view->params, knobs[i].param);
         int pos = pv_dial_position(param, &view->params);
         uint16_t accent = accents[i % 3];
@@ -269,14 +269,13 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     pv_frame(pixels, 12, 166, 216, 23, PV_RGB(7,34,45), PV_RGB(52,84,100));
     const char *name = dc_name(selected);
     const char *help = dc_help(&view->params, selected);
-    if (cursor >= 0) {
-        if (cursor < DC_PANEL_KNOBS) name = dc_name(dc_parameter(&view->params, dc_panel_knobs[cursor]));
-        else name = cursor == DC_PANEL_WET ? "WET MODE" : cursor == DC_PANEL_ROUTE ? "ROUTE" : "LOOP MODE";
+    if (cursor) {
+        name = cursor == DC_PANEL_WET ? "WET MODE" : cursor == DC_PANEL_ROUTE ? "ROUTE" : "LOOP MODE";
         val[0] = '\0';
-        help = passthrough && cursor >= DC_PANEL_KNOBS ? "UNAVAILABLE IN PASSTHROUGH" :
+        help = passthrough ? "UNAVAILABLE IN PASSTHROUGH" :
                cursor == DC_PANEL_LOOP && view->params.frozen && !view->params.shared_clock ? "RELEASE CAPTURE TO CHANGE" :
                cursor == DC_PANEL_ROUTE && !routed ? "REQUIRES A LOOP MODE" :
-               panel->panel_nav == 2 ? "TURN TO SET / PRESS NEXT" : "TURN TO MOVE / PRESS SELECT";
+               "TURN PARA TO SET";
     }
     pv_lettering(pixels, 17, 169, name, mint);
     int value_x = 17 + pv_lettering(0, 0, 0, name, mint) + 6;
@@ -302,7 +301,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     for (int i = 0; i < (int)sizeof wave; i++)
         pv_rect(pixels, 99 + i * 3, 205 - wave[i] / 2, 1, wave[i],
                 i >= 5 && i <= 9 ? 0x826f : 0x4130);
-    pv_center(pixels, 120, 226, cursor >= 0 ? "HOME TO CANCEL" : "HOLD PARA TO SELECT", dim);
+    pv_center(pixels, 120, 226, "PARA TAP NEXT / HOLD BACK", dim);
 }
 
 void pv_draw(uint16_t *pixels, const ds_view *view, uint32_t selected)
@@ -385,9 +384,9 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
 {
     int on_panel = panel->view == DC_PEDAL_VIEW;
     int picker = panel->wet_picker || panel->loop_picker || panel->route_picker;
-    if (on_panel && !picker) {
+    if (on_panel) {
         pv_draw_performance(pixels, view, panel, passthrough);
-    } else if (on_panel || panel->view == DC_SWITCHES_VIEW || panel->view == DC_DIPS_VIEW) {
+    } else if (panel->view == DC_SWITCHES_VIEW || panel->view == DC_DIPS_VIEW) {
         int dips = panel->view == DC_DIPS_VIEW;
         int editable = !dips && !passthrough && (panel->switch_row == DC_WET_ROW ||
                        (panel->switch_row == DC_STRETCH_ROW && panel->params.shared_clock) ||
@@ -397,7 +396,7 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
                         (panel->params.shared_clock || !panel->params.frozen)));
         for (uint32_t i = 0; i < 240u*240u; i++) pixels[i] = pv_wire(col_bg);
         pv_text(pixels, 8, 8, "DISPOSITION", 1, col_mint);
-        pv_text(pixels, 164, 8, on_panel ? "PEDAL" : dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
+        pv_text(pixels, 164, 8, dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
         pv_rect(pixels, 8, 18, 224, 1, col_dim);
         if (picker) pv_picker(pixels, panel);
         else if (dips) pv_text(pixels, 12, 104, "NOT IMPLEMENTED YET", 2, col_amb);
