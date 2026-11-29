@@ -75,6 +75,11 @@ focused control; the focused knob is yellow. In a picker, turn and press to appl
 press HOME to cancel. Routing is also editable from Switches. MASTER is
 physical only. The DIPs page is an unimplemented placeholder.
 
+Performance shows a battery icon and estimated percentage between the two
+header labels. Amber means below 15%; cyan fill means an active USB host,
+not confirmed charging. A missing or invalid reading shows `--%`. The
+browser shows a labeled simulated reading rather than the host battery.
+
 The cyan Wet LED shows wet enable. The red Loop LED pulses on capture
 wraps and stays lit while held, with an extra on-screen halo pulse on Tape
 repeats. Held Grains has no repeat boundary. Granular V17 mirrors the two

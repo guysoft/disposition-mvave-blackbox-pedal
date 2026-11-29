@@ -33,6 +33,15 @@ new implementation on our unit. Disposition implements a new board-local RX/TX
 adapter from that mapping, with software-tracked halves, RX completion sentinels
 and fail-muted handling of phase/deadline faults.
 
+## V17 battery estimate
+
+PC9 (SAR ADC channel 8) senses half the pack voltage. The Performance
+indicator uses a nominal 3.3 V ADC reference and a voltage-based estimate
+from the BlackBox board reference. Accuracy remains unverified on this unit;
+compare the PC9-derived voltage against a calibrated meter before relying on
+the estimate. An enumerated, active USB host is not a charger-status signal
+and does not detect a standalone charger.
+
 ## First target pilot
 
 Before any device write:
