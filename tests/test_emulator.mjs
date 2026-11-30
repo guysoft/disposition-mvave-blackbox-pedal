@@ -7,6 +7,16 @@ import { runInNewContext } from "node:vm";
 
 const module = new WebAssembly.Module(readFileSync("build/emulator/pedal.wasm"));
 
+function makeWorklet(rate, onSnapshot = () => {}) {
+  let Worklet;
+  runInNewContext(readFileSync("emulator/worklet.js", "utf8"), {
+    WebAssembly, sampleRate: rate,
+    AudioWorkletProcessor: class { port = {postMessage: onSnapshot}; },
+    registerProcessor: (_name, klass) => { Worklet = klass; }
+  });
+  return new Worklet({processorOptions: {module}});
+}
+
 test("held PCM restores audibly; released and malformed loops do not", () => {
   const core = new WebAssembly.Instance(module).exports;
   core.emu_init();
@@ -60,14 +70,8 @@ test("native and Wasm match for knob edits, capture, release and LCD rendering",
 
 for (const rate of [44100, 48000]) {
   test(`worklet resampling and source selection at ${rate} Hz`, () => {
-    let Worklet;
     let snapshots = 0;
-    runInNewContext(readFileSync("emulator/worklet.js", "utf8"), {
-      WebAssembly, sampleRate: rate,
-      AudioWorkletProcessor: class { port = {postMessage: () => snapshots++}; },
-      registerProcessor: (_name, klass) => { Worklet = klass; }
-    });
-    const worklet = new Worklet({processorOptions: {module}});
+    const worklet = makeWorklet(rate, () => snapshots++);
     const input = new Float32Array(128);
     const output = new Float32Array(128);
     const process = (seconds) => {
@@ -98,3 +102,54 @@ for (const rate of [44100, 48000]) {
     assert.ok(snapshots > 10);
   });
 }
+
+test("max Reverb on the browser pluck keeps a smooth tail and decays to silence", () => {
+  const rate = 48000;
+  const worklet = makeWorklet(rate);
+  const input = new Float32Array(128);
+  const output = new Float32Array(128);
+  const send = (data) => worklet.port.onmessage({data});
+  function render(seconds) {
+    let sum = 0, edgeSum = 0, peak = 0, previous = 0, slope = 0;
+    const blocks = Math.ceil(seconds * rate / output.length);
+    for (let block = 0; block < blocks; block++) {
+      worklet.process([[input]], [[output]]);
+      for (let i = 0; i < output.length; i++) {
+        const x = output[i];
+        sum += x * x;
+        peak = Math.max(peak, Math.abs(x));
+        const nextSlope = x - previous;
+        // Second difference emphasizes fast changes such as hiss and clicks.
+        if (block || i >= 2) edgeSum += (nextSlope - slope) ** 2;
+        previous = x;
+        slope = nextSlope;
+      }
+    }
+    return { rms: Math.sqrt(sum / (blocks * output.length)), peak, edgeRatio: edgeSum / sum };
+  }
+  function knob(key, steps) {
+    send({key, down: true});
+    render(0.064);
+    send({key, down: false, steps});
+    render(0.064);
+  }
+  // Configure through the same controls the page uses, with zero input.
+  send({source: "live"});
+  knob(1, 128); // TIME
+  knob(4, 128); // MODIFY
+  knob(2, -128);
+  send({steps: 16}); // MIX at noon: unity dry and wet.
+  assert.equal(render(0.064).peak, 0, "idle wet tank must be silent");
+  send({source: "pluck"});
+  const phrase = render(4);
+  send({source: "live"}); // disconnected input, without clearing the wet tank
+  const tail = render(1);
+  const later = render(3);
+  render(8);
+  const silent = render(1);
+  assert.ok(phrase.peak > 0.1 && phrase.peak < 0.95, `phrase peak: ${phrase.peak}`);
+  assert.ok(tail.rms > 0.01, `tail should be audible: ${tail.rms}`);
+  assert.ok(tail.edgeRatio < 0.001, `excess fast variation in the tail: ${tail.edgeRatio}`);
+  assert.ok(later.rms < tail.rms, "tail must decay once the source stops");
+  assert.ok(silent.peak <= 1 / 32768, `late tail exceeds one PCM16 step: ${silent.peak}`);
+});

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disposition firmware checker</title>
+<link rel="stylesheet" href="./style.css">
+<main>
+  <h1>Disposition firmware checker</h1>
+  <p>Read-only preview. This page cannot install firmware or enter update mode.</p>
+  <section>
+    <h2>1. Check the pedal</h2>
+    <p>Connect one pedal already running Disposition with a USB data cable. Use desktop Chrome or Edge and allow MIDI access.</p>
+    <button id="connect" type="button">Check connected pedal</button>
+    <output id="device" aria-live="polite">Not checked.</output>
+  </section>
+  <section>
+    <h2>2. Check a firmware file</h2>
+    <label for="firmware">Choose a local .fwsc file</label>
+    <input id="firmware" type="file" accept=".fwsc">
+    <output id="package" aria-live="polite">No file selected. Files are not uploaded.</output>
+  </section>
+  <section>
+    <h2>3. Flash the latest release</h2>
+    <p>Browser flashing is not enabled. On the surveyed BlackBox V17 already running Disposition, build the firmware locally and use the supervised <code>flash.sh</code> updater.</p>
+    <p><a href="https://github.com/guysoft/disposition-mvave-blackbox-pedal/releases/latest">Latest source release</a> ·
+      <a href="https://github.com/guysoft/disposition-mvave-blackbox-pedal/blob/main/docs/FIRMWARE.md#self-service-disposition-update">Update instructions</a>
+      (GitHub access required)</p>
+  </section>
+  <p>This preview does not verify board revision, flash layout, or recovery readiness.</p>
+</main>
+<script type="module" src="./page.js"></script>
+</html>

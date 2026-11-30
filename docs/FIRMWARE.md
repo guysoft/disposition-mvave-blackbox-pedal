@@ -281,6 +281,20 @@ fingerprints, requires entering `y` (or `Y`) at the pedal, and uses the same
 backup, identity, and runtime gates as `tools/pilot.py`. It does not
 retry or recover a failed install.
 
+### Browser firmware checker (read-only)
+
+Run `make serve`, then open <http://localhost:8765/installer/> in desktop
+Chrome or Edge. Connect a pedal already running Disposition with a USB data
+cable. **Check connected pedal** queries runtime status and the source hash
+over Web MIDI. The local `.fwsc` picker shows the container's product marker
+and SHA-256; only an exact known digest is recognized. This is not a board,
+backup, or flash-compatibility check.
+
+The static `installer/` directory can be hosted independently over HTTPS,
+including on GitHub Pages. Publish only those reviewed files and the license,
+not the private repository, firmware build outputs, or backup data. The
+checker has no update or recovery path and uploads no files.
+
 ### Routing in Shared Tape
 
 Select **Switches → Routing**. With Tape held and the wet side on, **Input**

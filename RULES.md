@@ -8,6 +8,9 @@
 - Preserve the separate synth repository and its user changes.
 - DSP has caller-owned bounded storage; no allocation, locks, display or I/O calls.
 - Test portable DSP on host before adapting target audio paths.
+- Run `make test` after every feature or behavior change and before deployment.
+  This includes the browser reverb artifact regression. Add a focused regression
+  for new audio behavior or an artifact fix, and report any checks you cannot run.
 - Identify float reference DSP separately from target-optimized processing.
 - Always label synthetic/offline audio and approximated visualization.
 - New Python behavior uses pytest tests; dependencies use uv.

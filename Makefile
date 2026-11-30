@@ -38,12 +38,12 @@ build/test-controls-screen: tests/test_controls_screen.c firmware/dsp/realtime.c
 build/render-target: tools/render_target.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/screen.h firmware/pedal/controls.h firmware/dsp/realtime.h firmware/ui/pedal_view.h firmware/ui/pedal_view.c firmware/ui/panel_font.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tools/render_target.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c -o $@ $(LDLIBS)
 
-test: build/test-granular build/render build/test-realtime build/test-controls-screen
+test: build/test-granular build/render build/test-realtime build/test-controls-screen test-emulator
 	./build/test-granular
 	./build/test-realtime
 	./build/test-controls-screen
 	$(PYTHON) -m pytest tests -q
-	node --test tests/test_preview.mjs
+	node --test tests/test_preview.mjs tests/test_installer.mjs
 
 sanitize: | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_granular.c firmware/dsp/granular.c -o build/test-sanitize $(LDLIBS)
