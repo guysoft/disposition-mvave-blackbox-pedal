@@ -258,11 +258,13 @@ const char *dc_name(uint32_t parameter)
 
 const char *dc_help(const dr_params *params, uint32_t parameter)
 {
+    if (parameter == DR_MIX && params->wet_mode == DR_WET_REVERB)
+        return "NOON: DRY AND WET AT UNITY";
     if (parameter == DR_MIX && params->loop_mode != DR_LOOP_GRAINS)
         return "CLEAN INPUT VS LOOP AND WET";
     if (params->wet_mode == DR_WET_REVERB) {
         if (parameter == DR_DELAY) return "REVERB SIZE AND DECAY";
-        if (parameter == DR_REVERB) return "REVERB SMEAR";
+        if (parameter == DR_REVERB) return "SMEAR / TAPS TO WASH";
     }
     if (parameter == DR_CLOCK && params->shared_clock)
         return params->frozen ? "RETIME CAPTURE AND WET FX" : "NEW RATE STARTS NEW CAPTURE";
@@ -300,9 +302,11 @@ void dc_value(char out[24], const dr_params *p, uint32_t parameter)
     case DR_SPRAY: dc_number(out, p->spray_ms, " MS"); break;
     case DR_RATE_PARAM: dc_number(out, p->rate_q16 * 100 / 65536, "%"); break;
     case DR_SCAN: dc_number(out, p->scan_milli / 10, "%"); break;
-    case DR_MIX: dc_number(out, p->mix * 100 / 32767, "%"); break;
-    case DR_DELAY: dc_number(out, p->delay * 100 / 32767, "%"); break;
-    case DR_REVERB: dc_number(out, p->reverb * 100 / 32767, "%"); break;
+    case DR_MIX:
+        dc_number(out, (p->mix * 100 + (p->wet_mode == DR_WET_REVERB ? 16383 : 0)) / 32767, "%");
+        break;
+    case DR_DELAY: dc_number(out, p->delay * 100 / (p->wet_mode == DR_WET_REVERB ? 24576 : 32767), "%"); break;
+    case DR_REVERB: dc_number(out, p->reverb * 100 / (p->wet_mode == DR_WET_REVERB ? 24576 : 32767), "%"); break;
     case DR_CLOCK:
         if (p->shared_clock || p->loop_mode == DR_LOOP_TAPE)
             dc_number(out, dr_tape_rates[p->tape_clock] / 500, "K CLK");

@@ -146,8 +146,14 @@ void dr_configure(dr_engine *engine, dr_params p)
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
     }
     if (p.wet_mode >= DR_WET_MODES) p.wet_mode = DR_WET_BASELINE;
-    if (p.wet_mode == DR_WET_REVERB && engine->params.wet_mode != p.wet_mode) {
+    if ((p.wet_mode == DR_WET_REVERB || engine->params.wet_mode == DR_WET_REVERB) &&
+        (clock_path_changed || engine->params.wet_mode != p.wet_mode)) {
         engine->space_age = 0;
+        engine->reverb_age = 0;
+        engine->reverb_time = (uint32_t)p.delay * 256u;
+        engine->reverb_smear = (uint32_t)p.reverb * 256u;
+        engine->reverb_low = 0;
+        for (uint32_t i = 0; i < 8; i++) engine->reverb_damp[i] = 0;
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
     }
     p.delay_ms = dr_limit(p.delay_ms, DR_DELAY_MIN_MS, DR_DELAY_MAX_MS);
@@ -258,23 +264,86 @@ static int32_t dr_space(dr_engine *engine, int32_t input)
     return feed + (tail / 4) * engine->params.reverb / 32768;
 }
 
+static int32_t dr_reverb_read(const int16_t *ring, uint32_t mask, uint32_t age, uint32_t delay)
+{
+    uint32_t whole = delay >> 8;
+    if (age < whole) return 0;
+    int32_t a = ring[(age - whole) & mask];
+    int32_t b = age > whole ? ring[(age - whole - 1u) & mask] : 0;
+    return a + (b - a) * (int32_t)(delay & 255u) / 256;
+}
+
 static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
 {
-    static const uint16_t lengths[] = {421, 619, 887, 1223};
-    int32_t tail = 0;
-    int32_t feedback = 15500 + e->params.delay / 2;
-    int32_t smear = 8192 + e->params.reverb;
-    for (uint32_t k = 0; k < 4; k++) {
-        uint32_t length = lengths[k] + lengths[k] * (uint32_t)e->params.delay / 24576u;
-        uint32_t at = e->comb_write[k];
-        int32_t tap = e->space_age >= length ? e->comb[k][(at - length) & 4095u] : 0;
-        e->comb_damp[k] += (tap - e->comb_damp[k]) * (40960 - smear) / 65536;
-        e->comb[k][at] = dr_sat(input / 2 + e->comb_damp[k] * feedback / 32768);
-        e->comb_write[k] = (at + 1) & 4095u;
-        tail += tap;
+    static const uint16_t taps[] = {937, 1783, 2861, 4187};
+    static const uint16_t diffusion[] = {53, 127, 241, 397};
+    static const uint16_t tank[] = {397, 491, 569, 661, 773, 853, 937, 1009};
+    static const uint16_t pickup[] = {109, 179, 233, 311, 151, 283, 379, 463};
+    static const uint8_t steps[] = {1, 3, 2, 5, 2, 4, 3, 6};
+    uint32_t age = e->reverb_age++;
+    /* Slew moving taps and the wet morph without resetting the tail. */
+    e->reverb_time += ((int32_t)((uint32_t)e->params.delay * 256u) - (int32_t)e->reverb_time) / 256;
+    e->reverb_smear += ((int32_t)((uint32_t)e->params.reverb * 256u) - (int32_t)e->reverb_smear) / 128;
+    int32_t smear = (int32_t)((e->reverb_smear + 128u) >> 8);
+    uint32_t size = 49152u + e->reverb_time / 96u; /* 0.75–1.75, Q16 */
+    int32_t feedback = 13926 + (int32_t)(e->reverb_time / 3300u); /* Q14 */
+    /* Extra space only in the last quarter of TIME; stay inside both rings. */
+    if (e->reverb_time > 18432u * 256u) {
+        uint32_t extra = e->reverb_time - 18432u * 256u;
+        size += extra / 128u; /* up to 1.9375x */
+        feedback += (int32_t)(extra / 32768u);
     }
-    if (e->space_age < 4096u) e->space_age++;
-    return tail / 4;
+    int32_t early = 0;
+    for (uint32_t k = 0; k < 4; k++)
+        early += dr_reverb_read(e->delay_line, 8191u, age, taps[k] * size >> 8) * (4 - (int32_t)k);
+
+    /* The cloud starts before the first rhythmic tap. Read it from several
+     * points inside the tank, rather than waiting for the longest loop. */
+    int32_t diffuse = dr_reverb_read(e->delay_line, 8191u, age, 179u * size >> 8);
+    e->delay_line[age & 8191u] = input;
+    e->reverb_low += (diffuse * 256 - e->reverb_low) / 48;
+    diffuse -= e->reverb_low / 256;
+    int32_t inject[2];
+    for (uint32_t k = 0; k < 4; k++) {
+        uint32_t length = diffusion[k];
+        int16_t *line = e->delay_line + 8192u + k * 512u;
+        int32_t delayed = age >= length ? line[(age - length) & 511u] : 0;
+        int32_t out = delayed - diffuse * 5 / 8;
+        line[age & 511u] = dr_sat(diffuse + out * 5 / 8);
+        diffuse = out;
+        if (k >= 2) inject[k - 2u] = out / 4;
+    }
+    int32_t mixed[8], tail = 0;
+    /* Split the four inactive comb buffers into eight independently moving lines. */
+    for (uint32_t k = 0; k < 8; k++) {
+        const int16_t *line = e->comb[k / 2u] + (k & 1u) * 2048u;
+        uint32_t phase = (age * steps[k] + k * 19013u) & 65535u;
+        int32_t triangle = (int32_t)(phase < 32768u ? phase : 65536u - phase) - 16384;
+        int32_t offset = triangle / (k & 1u ? 6 : 9);
+        uint32_t length = (uint32_t)((int32_t)(tank[k] * size >> 8) + offset);
+        int32_t d = dr_reverb_read(line, 2047u, age, length);
+        e->reverb_damp[k] += (d * 256 - e->reverb_damp[k]) / 4;
+        mixed[k] = e->reverb_damp[k] / 256;
+        int32_t bloom = dr_reverb_read(line, 2047u, age, pickup[k] * size >> 8);
+        tail += k & 1u ? -(bloom + d) : bloom + d;
+    }
+    /* Normalized Hadamard: preserve energy in the mixer; decay in the feedback. */
+    for (uint32_t stride = 1; stride < 8; stride *= 2)
+        for (uint32_t i = 0; i < 8; i += 2 * stride)
+            for (uint32_t j = i; j < i + stride; j++) {
+                int32_t a = mixed[j], b = mixed[j + stride];
+                mixed[j] = a + b;
+                mixed[j + stride] = a - b;
+            }
+    for (uint32_t k = 0; k < 8; k++) {
+        int16_t *line = e->comb[k / 2u] + (k & 1u) * 2048u;
+        int32_t normalized = mixed[k] * 181 / 512;
+        int32_t feed = inject[(k >> 1) & 1u];
+        line[age & 2047u] = dr_sat((k & 1u ? -feed : feed) + normalized * feedback / 16384);
+    }
+    early /= 10;
+    tail /= 5;
+    return early + (tail - early) * smear / 24576;
 }
 
 static int32_t dr_delay_tap(const dr_engine *engine, uint32_t length)
@@ -370,6 +439,16 @@ static uint16_t dr_ramp(uint16_t value, uint16_t target)
     return value < target ? value + 1u : value > target ? value - 1u : value;
 }
 
+static int32_t dr_reverb_dry_gain(int32_t mix)
+{
+    return mix <= 16384 ? 32768 : (32767 - mix) * 32768 / 16383;
+}
+
+static int32_t dr_reverb_wet_gain(int32_t mix)
+{
+    return mix >= 16384 ? 32768 : mix * 2;
+}
+
 int16_t dr_process(dr_engine *engine, int16_t input)
 {
     int shared = engine->params.shared_clock;
@@ -378,11 +457,16 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int32_t live_wet = mode == DR_WET_SLIP ? dr_slip(engine, input) :
                        mode == DR_WET_DELAY ? dr_delay_echo(engine, input) :
                        mode == DR_WET_REVERB ? dr_wet_reverb(engine, input) : 0;
-    int32_t dry = (int32_t)input * (32767 - engine->params.mix);
+    int32_t mix = engine->params.mix;
+    int32_t dry_gain = mode == DR_WET_REVERB ? dr_reverb_dry_gain(mix) : 32767 - mix;
+    int32_t wet_gain = mode == DR_WET_REVERB ? dr_reverb_wet_gain(mix) : mix;
+    int32_t dry = (int32_t)input * dry_gain;
     int tape = engine->params.loop_mode == DR_LOOP_TAPE;
     if ((shared || !tape) && !engine->params.frozen) {
-        int16_t captured = !shared && separate_wet && !engine->params.bypass && !engine->params.wet_off ?
-            dr_sat((dry + live_wet * engine->params.mix) / 32768) : input;
+        int16_t captured = input;
+        if (!shared && separate_wet && !engine->params.bypass && !engine->params.wet_off)
+            captured = dr_sat(mode == DR_WET_REVERB ? dry / 32768 + live_wet * wet_gain / 32768 :
+                              (dry + live_wet * mix) / 32768);
         dr_capture(engine, captured);
     }
     int32_t scale = dr_effect_scale(&engine->params);
@@ -426,12 +510,16 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     }
     /* Average is bounded by a full-scale grain sample. Sum in sample units
      * for the separate wet path so neither Q15 product sum can overflow. */
-    int32_t mixed = (dry + wet / 8 * engine->params.mix) / 32768;
-    int32_t effected = separate_wet ? mixed + live_wet * engine->params.mix / 32768 :
+    int32_t mixed = mode == DR_WET_REVERB ? dry / 32768 + wet / 8 * wet_gain / 32768 :
+                    (dry + wet / 8 * mix) / 32768;
+    int32_t effected = separate_wet ? mixed + live_wet * wet_gain / 32768 :
                                      dr_space(engine, mixed);
     engine->wet_level = dr_ramp(engine->wet_level, engine->params.wet_off ? 0 : DR_WET_RAMP);
     if (engine->wet_level != DR_WET_RAMP)
         effected = mixed + (effected - mixed) * engine->wet_level / (int32_t)DR_WET_RAMP;
+    if (!shared && mode == DR_WET_REVERB)
+        effected += (int32_t)input * (32768 - dry_gain) / 32768 *
+                    (DR_WET_RAMP - (int32_t)engine->wet_level) / DR_WET_RAMP;
     return shared ? dr_sat(effected - dry / 32768) :
            engine->params.bypass ? input : dr_sat(effected);
 }
@@ -679,8 +767,23 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
             int32_t wet = audio->previous + (audio->current - audio->previous) *
                           (int32_t)(audio->shared_phase >> 1) / (int32_t)DR_RATE;
             if (!engine->params.bypass) {
-                int32_t dry = 32767 - engine->params.mix;
-                if (is_tape) {
+                int32_t mix = engine->params.mix;
+                int32_t dry = 32767 - mix;
+                if (engine->params.wet_mode == DR_WET_REVERB) {
+                    dry = dr_reverb_dry_gain(mix);
+                    int32_t wet_gain = dr_reverb_wet_gain(mix);
+                    int32_t input_amount = is_tape ? audio->route_input : DR_TAPE_RAMP;
+                    int32_t wet_input = input_amount * engine->wet_level / DR_WET_RAMP;
+                    if (is_tape) {
+                        int32_t wet_loop = audio->route_loop * engine->wet_level / DR_WET_RAMP;
+                        /* Keep the routed loop audible at noon; fade its dry
+                         * copy out above noon only when it feeds the effect. */
+                        int32_t routed_gain = dry < wet_gain ? dry : wet_gain;
+                        int32_t loop_gain = wet_gain + (routed_gain - wet_gain) * wet_loop / DR_TAPE_RAMP;
+                        wet = wet * wet_gain / 32768 + tape * loop_gain / 32768;
+                    }
+                    dry += (32768 - dry) * ((int32_t)DR_TAPE_RAMP - wet_input) / DR_TAPE_RAMP;
+                } else if (is_tape) {
                     int32_t wet_loop = audio->route_loop * engine->wet_level / (int32_t)DR_WET_RAMP;
                     int32_t direct = tape * ((int32_t)DR_TAPE_RAMP - wet_loop) / (int32_t)DR_TAPE_RAMP;
                     wet = (wet + direct) * engine->params.mix / 32768;
@@ -706,8 +809,11 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
         int32_t wet = audio->phase ? audio->current : ((int32_t)audio->previous + audio->current) / 2;
         if (engine->params.loop_mode == DR_LOOP_TAPE) {
             int16_t sample;
-            if (engine->params.frozen)
-                wet = dr_sat(wet + dr_tape_play(engine, input) * engine->params.mix / 32768);
+            if (engine->params.frozen) {
+                int32_t mix = engine->params.mix;
+                int32_t gain = engine->params.wet_mode == DR_WET_REVERB ? dr_reverb_wet_gain(mix) : mix;
+                wet = dr_sat(wet + dr_tape_play(engine, input) * gain / 32768);
+            }
             else if (dr_clock_input(&engine->tape_tick, &engine->tape_sum,
                                     dr_tape_rates[engine->params.tape_clock],
                                     (int16_t)(input / 256), &sample))
@@ -715,7 +821,7 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
         }
         if (!engine->params.bypass) {
             output = wet * 256;
-            if (engine->params.loop_mode == DR_LOOP_TAPE)
+            if (engine->params.loop_mode == DR_LOOP_TAPE && engine->params.wet_mode != DR_WET_REVERB)
                 output += dr_mix24(input, dr_tape_dry_restore(engine));
         }
         audio->phase ^= 1u;

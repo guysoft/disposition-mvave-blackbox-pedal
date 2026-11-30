@@ -552,8 +552,126 @@ static void test_slice_modes(void)
     assert(engine.write == write && engine.valid == valid && engine.params.frozen);
 }
 
+static void test_reverb_unity_mix(void)
+{
+    static const int32_t mix[] = {0, 8192, 16384, 32767};
+    int32_t echo[4] = {0};
+    const int32_t note = 8192 * 256;
+    for (unsigned k = 0; k < 4; k++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.tape_clock = 8;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_REVERB;
+        p.reverb = 0;
+        p.mix = mix[k];
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < 512; i++)
+            assert(dr_audio_sample(&path, &engine, note, 32768, 1) == (k == 3 ? 0 : note));
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++) {
+            int32_t out = dr_audio_sample(&path, &engine, 0, 32768, 1);
+            if (out > echo[k]) echo[k] = out;
+        }
+    }
+    assert(echo[0] == 0 && echo[1] > 0 && echo[2] == echo[3]);
+    assert(echo[2] >= echo[1] * 2 && echo[2] - echo[1] * 2 <= 256);
+
+    for (unsigned route = 0; route < DR_ROUTES; route++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.tape_clock = 8;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_REVERB;
+        p.mix = 16384;
+        p.routing = route;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++)
+            dr_audio_sample(&path, &engine, note, 32768, 1);
+        /* Capture is still dry, with no MIX attenuation. */
+        assert(engine.memory[(engine.write - 1u) & DR_MASK] == note / 256);
+        p.frozen = 1;
+        /* Reset only the wet history before measuring the loop's first pass. */
+        p.wet_mode = DR_WET_DELAY;
+        dr_configure(&engine, p);
+        p.wet_mode = DR_WET_REVERB;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < 360; i++)
+            dr_audio_sample(&path, &engine, 0, 32768, 1);
+        assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == note);
+        assert(dr_audio_sample(&path, &engine, 8388607, 32768, 1) == 8388607);
+    }
+    puts("Reverb MIX: unity dry and wet at noon, unity loop on all routes, bounded output PASS");
+}
+
+static void test_reverb_morph(void)
+{
+    unsigned density[3], onset[3], last[3];
+    for (unsigned k = 0; k < 3; k++) {
+        dr_init(&engine);
+        dr_params p = engine.params;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_REVERB;
+        p.mix = 32767;
+        p.delay = 16384;
+        p.reverb = (int32_t)k * 12288;
+        dr_configure(&engine, p);
+        density[k] = onset[k] = last[k] = 0;
+        for (unsigned i = 0; i < DR_RATE * 3u; i++) {
+            int32_t out = dr_process(&engine, i == 0 ? 24000 : 0);
+            if (out > 2 || out < -2) {
+                if (!onset[k]) onset[k] = i;
+                if (i < DR_RATE / 4u) density[k]++;
+                last[k] = i;
+            }
+        }
+    }
+    assert(onset[0] > DR_RATE / 20u && onset[0] < DR_RATE / 10u);
+    assert(onset[2] < DR_RATE / 35u && onset[2] == onset[1]);
+    assert(density[0] <= 8 && density[1] > 500 && density[2] > density[1]);
+    assert(last[0] > DR_RATE / 4u && last[2] > last[0]);
+
+    /* A musical burst, not just an isolated PCM impulse, excites the tail.
+     * TIME must make the wash audibly longer and the longest setting must die. */
+    uint64_t late[2] = {0, 0}, ending = 0;
+    for (unsigned k = 0; k < 2; k++) {
+        dr_init(&engine);
+        dr_params p = engine.params;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_REVERB;
+        p.mix = 32767;
+        p.delay = k * 24576;
+        p.reverb = 24576;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < DR_RATE * 8u; i++) {
+            int32_t triangle = (int32_t)(i % 154u);
+            if (triangle > 77) triangle = 154 - triangle;
+            int32_t out = dr_process(&engine, i < DR_RATE / 4u ? triangle * 512 - 19712 : 0);
+            if (i > DR_RATE && i < 2u * DR_RATE) late[k] += (uint64_t)(out * out);
+            if (k && i > 7u * DR_RATE) ending += (uint64_t)(out * out);
+        }
+    }
+    assert(late[1] > 500000u && late[1] > late[0] * 16u);
+    assert(ending * 1000u < late[1]);
+    dr_params p = engine.params;
+    for (unsigned i = 0; i < DR_RATE; i++) {
+        if (!(i % 1000u)) {
+            p.delay = p.reverb = p.delay ? 0 : 24576;
+            dr_configure(&engine, p);
+        }
+        dr_process(&engine, i & 1u ? -32768 : 32767);
+    }
+    assert(engine.reverb_age == DR_RATE * 9u);
+    puts("Reverb: sparse taps, delayed bloom, dense tail, decay and live sweeps PASS");
+}
+
 int main(void)
 {
+    test_reverb_morph();
+    test_reverb_unity_mix();
     test_slice_modes();
     test_soft_stretch();
     test_tape_overdub();

@@ -56,6 +56,8 @@ typedef struct {
     uint32_t slip_write, slip_filled, slip_next;
     dr_grain slip_voices[2];
     int32_t comb_damp[4];
+    uint32_t reverb_age, reverb_time, reverb_smear;
+    int32_t reverb_low, reverb_damp[8];
     uint16_t tape_level, grain_level;
     uint16_t wet_level;
     uint16_t dub_level;
