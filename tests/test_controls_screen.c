@@ -224,7 +224,13 @@ static void test_battery(void)
     view.battery = 101;
     view.battery_usb = 1;
     pv_draw(guarded + 1, &view, DR_CLOCK);
-    assert(battery_fill(0xbe07) == 13);
+    assert(battery_fill(0xbe07) == 8);
+    view.battery = 0; /* USB indication does not depend on a valid ADC read. */
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(battery_fill(0xbe07) == 8);
+    view.battery_usb = 0;
+    pv_draw(guarded + 1, &view, DR_CLOCK);
+    assert(battery_fill(0xbe07) == 0);
     assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
 }
 

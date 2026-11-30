@@ -214,10 +214,16 @@ static void pv_battery(uint16_t *px, const ds_view *view, int left, int right, i
     pv_rect(px, x + 16, y + 1, 1, 7, outline);
     pv_rect(px, x + 17, y + 3, 2, 3, outline);
     pv_rect(px, x + 2, y + 2, 13, 5, PV_RGB(70,62,86));
-    if (pct) {
+    if (view->battery_usb) {
+        /* A host connection is known; battery charging is not. */
+        uint16_t plug = PV_RGB(1,247,242);
+        pv_rect(px, x + 5, y + 2, 1, 2, plug);
+        pv_rect(px, x + 10, y + 2, 1, 2, plug);
+        pv_rect(px, x + 4, y + 4, 8, 2, plug);
+        pv_rect(px, x + 7, y + 6, 2, 2, plug);
+    } else if (pct) {
         unsigned fill = pct * 13u / 100u;
-        uint16_t color = view->battery_usb ? PV_RGB(1,247,242) :
-                         pct < 15 ? PV_RGB(255,196,64) : PV_RGB(111,247,187);
+        uint16_t color = pct < 15 ? PV_RGB(255,196,64) : PV_RGB(111,247,187);
         pv_rect(px, x + 2, y + 2, fill ? (int)fill : 1, 5, color);
     }
     pv_lettering(px, x + 22, y, label, PV_RGB(240,237,242));

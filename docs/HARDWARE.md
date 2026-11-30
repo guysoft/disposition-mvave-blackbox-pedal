@@ -39,8 +39,9 @@ PC9 (SAR ADC channel 8) senses half the pack voltage. The Performance
 indicator uses a nominal 3.3 V ADC reference and a voltage-based estimate
 from the BlackBox board reference. Accuracy remains unverified on this unit;
 compare the PC9-derived voltage against a calibrated meter before relying on
-the estimate. An enumerated, active USB host is not a charger-status signal
-and does not detect a standalone charger.
+the estimate. A cyan plug in the battery outline means an enumerated, active
+USB host is connected. It does not confirm charging and does not detect a
+standalone charger. The browser has no pedal power telemetry.
 
 ## First target pilot
 
