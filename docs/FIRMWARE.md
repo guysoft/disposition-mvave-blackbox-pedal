@@ -301,9 +301,8 @@ checker has no update or recovery path and uploads no files.
 Select **Switches → Routing**. With Tape held and the wet side on, **Input**
 feeds the wet effect from guitar and keeps Tape direct; **Both** feeds guitar
 and Tape into the effect; **Loop** feeds only Tape so the live guitar stays
-clean. Both and Loop replace the direct Tape return for Delay and Slip.
-Reverb keeps the direct loop at noon MIX and fades it above noon when routed
-through Wet.
+clean. Both and Loop replace the direct Tape return for every wet mode,
+including Reverb.
 Turning wet off brings back direct Tape without releasing the capture.
 While listening in Tape, Stretch, or Env, the capture records the live dry/wet
 blend before MASTER, regardless of the selected route. Turn Wet off for a dry
