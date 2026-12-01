@@ -9,6 +9,14 @@
   `browser-release.n1MFWV/previous`. The installer page and pedal firmware
   were not touched; no device operation was performed. Awaiting user testing
   in the browser; analog and hardware behavior remain unverified.
+- Offline firmware packages also build and validate from this source
+  `47c1f38e0492c2b0…` with the pinned JieLi toolchain and the checksum-matched
+  stock donor: granular app 39,232 bytes (slot 646,720), general SRAM 10,464
+  used / 63,264 free, buffer pool 312,584 used / 56,056 free, both V17
+  packages and the loader NOR simulation pass. Package
+  `ace4eff4d805ac12…a1b95127e` staged under
+  `artifacts/firmware/blackbox-v17/granular/47c1f38e0492c2b0/`. Not flashed;
+  automatic flashing remains disqualified without a supervised pilot.
 
 ## Slice seams in Stretch and Env — fixed
 
