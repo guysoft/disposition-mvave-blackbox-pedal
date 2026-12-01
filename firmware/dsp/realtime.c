@@ -279,10 +279,11 @@ static int32_t dr_reverb_read(const int16_t *ring, uint32_t mask, uint32_t age, 
 static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
 {
     static const uint16_t taps[] = {937, 1783, 2861, 4187};
+    static const uint8_t tap_rates[] = {2, 5, 3, 7};
     static const uint16_t diffusion[] = {53, 127, 241, 397};
     static const uint16_t tank[] = {397, 491, 569, 661, 773, 853, 937, 1009};
     static const uint16_t pickup[] = {109, 179, 233, 311, 151, 283, 379, 463};
-    static const uint8_t steps[] = {1, 3, 2, 5, 2, 4, 3, 6};
+    static const uint8_t steps[] = {2, 5, 3, 7, 4, 8, 5, 11};
     uint32_t age = e->reverb_age++;
     /* Slew moving taps and the wet morph without resetting the tail. */
     e->reverb_time += ((int32_t)((uint32_t)e->params.delay * 256u) - (int32_t)e->reverb_time) / 256;
@@ -296,13 +297,26 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
         size += extra / 128u; /* up to 1.9375x */
         feedback += (int32_t)(extra / 32768u);
     }
+    /* The repeat cluster: four weighted taps, each warped by its own slow LFO
+     * as the smearing opens. The repeats blur but stay audible under the wash. */
     int32_t early = 0;
-    for (uint32_t k = 0; k < 4; k++)
-        early += dr_reverb_read(e->delay_line, 8191u, age, taps[k] * size >> 8) * (4 - (int32_t)k);
+    for (uint32_t k = 0; k < 4; k++) {
+        uint32_t phase = (age * tap_rates[k] + k * 19013u) & 65535u;
+        int32_t triangle = (int32_t)(phase < 32768u ? phase : 65536u - phase) - 16384;
+        int32_t warp = triangle * smear / 262144;
+        warp = warp * (int32_t)(taps[k] * size >> 16) / 2048; /* Q8, under 0.3% */
+        early += dr_reverb_read(e->delay_line, 8191u, age,
+                                (uint32_t)((int32_t)(taps[k] * size >> 8) + warp)) * (4 - (int32_t)k);
+    }
+    early /= 8;
+    /* Two short reflections start the wash before the first repeat and give
+     * the low-TIME end its comb-filter flavor. */
+    int32_t near = dr_reverb_read(e->delay_line, 8191u, age, 29u * size >> 8) * 3 / 8;
+    near += dr_reverb_read(e->delay_line, 8191u, age, 149u * size >> 8) / 4;
 
-    /* The cloud starts before the first rhythmic tap. Read it from several
-     * points inside the tank, rather than waiting for the longest loop. */
+    /* Diffuse the same repeat cluster, with an earlier feed for the bloom. */
     int32_t diffuse = dr_reverb_read(e->delay_line, 8191u, age, 179u * size >> 8);
+    diffuse = diffuse * 3 / 4 + early / 2;
     e->delay_line[age & 8191u] = input;
     e->reverb_low += (diffuse * 256 - e->reverb_low) / 48;
     diffuse -= e->reverb_low / 256;
@@ -322,11 +336,13 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
         const int16_t *line = e->comb[k / 2u] + (k & 1u) * 2048u;
         uint32_t phase = (age * steps[k] + k * 19013u) & 65535u;
         int32_t triangle = (int32_t)(phase < 32768u ? phase : 65536u - phase) - 16384;
-        int32_t offset = triangle / (k & 1u ? 6 : 9);
+        int32_t offset = triangle / (k & 1u ? 30 : 45);
         uint32_t length = (uint32_t)((int32_t)(tank[k] * size >> 8) + offset);
         int32_t d = dr_reverb_read(line, 2047u, age, length);
+        /* Blend a lowpass with the unfiltered read. Unity at DC keeps the
+         * TIME feedback mapping intact; highs are not fully filtered out. */
         e->reverb_damp[k] += (d * 256 - e->reverb_damp[k]) / 4;
-        mixed[k] = e->reverb_damp[k] / 256;
+        mixed[k] = (e->reverb_damp[k] + d * 256) / 512;
         int32_t bloom = dr_reverb_read(line, 2047u, age, pickup[k] * size >> 8);
         tail += k & 1u ? -(bloom + d) : bloom + d;
     }
@@ -344,13 +360,11 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
         int32_t feed = inject[(k >> 1) & 1u];
         line[age & 2047u] = dr_sat((k & 1u ? -feed : feed) + normalized * feedback / 16384);
     }
-    /* Normalize to perceived loudness, not coherent peaks. The four weighted
-     * taps only add coherently for period-aligned material; uncorrelated
-     * content leaves the old /10 and /5 near half and a third of the feed,
-     * so engaging the wash made the signal collapse. */
-    early /= 8;
+    /* Keep the repeats audible while bringing up the diffused return. */
     tail /= 3;
-    return early + (tail - early) * smear / 24576;
+    int32_t tap_gain = 32768 - smear;            /* 1.0 -> 0.25 */
+    int32_t wash = tail + near;
+    return early * tap_gain / 32768 + wash / 24576 * smear + wash % 24576 * smear / 24576;
 }
 
 static int32_t dr_delay_tap(const dr_engine *engine, uint32_t length)

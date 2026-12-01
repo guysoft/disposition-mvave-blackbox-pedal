@@ -1,5 +1,15 @@
 # Progress
 
+## Reverb tap cloud — stages 1+2
+
+- TIME still changes repeat spacing and decay together. MODIFY starts with
+  discrete repeats, then progressively adds tap motion, short reflections and
+  a brighter diffuse tail fed from the same repeat cluster. The longest
+  repeats remain audible at full MODIFY.
+- Host tests cover the dry-free route, earlier bloom, density, decay and the
+  browser pluck. This is an original mono implementation, not a reference
+  pedal algorithm match.
+
 ## Browser deploy — 2026-12-01
 
 - The three fixes above are live on <https://disposition.kitch.win/>: deploy.sh

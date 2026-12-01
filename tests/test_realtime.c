@@ -680,6 +680,14 @@ static void test_reverb_unity_mix(void)
         dr_configure(&engine, p);
         for (unsigned i = 0; i < 360; i++)
             dr_audio_sample(&path, &engine, 0, 32768, 1);
+        /* Clear the reverb once the route ramp has settled. Short reflections
+         * can otherwise already be audible by the end of that ramp. */
+        p.wet_mode = DR_WET_DELAY;
+        dr_configure(&engine, p);
+        p.wet_mode = DR_WET_REVERB;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < 8; i++)
+            dr_audio_sample(&path, &engine, 0, 32768, 1);
         /* The routed loop is replaced by the wet return: only the Input
          * route keeps a dry copy while the return is still empty. */
         int routed = route != DR_ROUTE_INPUT;
@@ -726,7 +734,7 @@ static void test_reverb_morph(void)
         }
     }
     assert(onset[0] > DR_RATE / 20u && onset[0] < DR_RATE / 10u);
-    assert(onset[2] < DR_RATE / 35u && onset[2] == onset[1]);
+    assert(onset[2] < DR_RATE / 200u && onset[2] == onset[1]);
     assert(density[0] <= 8 && density[1] > 500 && density[2] > density[1]);
     assert(last[0] > DR_RATE / 4u && last[2] > last[0]);
 
