@@ -856,8 +856,50 @@ static void test_reverb_level(void)
     puts("Reverb level: taps and wash keep the return within a loudness band, bounded PASS");
 }
 
+static void test_reverb_shift(void)
+{
+    /* At 16 kHz, check the wanted sideband, its image and the original tone.
+     * Use a one-second window after the allpass startup has settled. */
+    static const unsigned hz[] = {403, 397, 400};
+    dr_reverb_shift shift = {0};
+    double re[3] = {0}, im[3] = {0};
+    for (unsigned i = 0; i < 32000u; i++) {
+        double t = i * 6.283185307179586 / 16000;
+        int32_t out = dr_shift_up(&shift, (int32_t)(12000 * cos(400 * t)), 805306u);
+        if (i < 16000u) continue;
+        for (unsigned k = 0; k < 3u; k++) {
+            re[k] += out * cos(hz[k] * t);
+            im[k] += out * sin(hz[k] * t);
+        }
+    }
+    assert(hypot(re[0], im[0]) / 8000 > 11000);
+    for (unsigned k = 1; k < 3u; k++)
+        assert(hypot(re[k], im[k]) < hypot(re[0], im[0]) / 30);
+    for (unsigned i = 0; i < 32000u; i++)
+        dr_shift_up(&shift, 0, 805306u);
+    assert(dr_shift_up(&shift, 0, 805306u) == 0);
+
+    dr_init(&engine);
+    dr_params p = engine.params;
+    p.wet_mode = DR_WET_REVERB;
+    p.reverb = 18432;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < DR_RATE / 2u; i++)
+        dr_process(&engine, i & 16u ? 12000 : -12000);
+    assert(engine.reverb_shift.phase == 0);
+    p.reverb = 24576;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < DR_RATE / 2u; i++)
+        dr_process(&engine, i & 16u ? 12000 : -12000);
+    assert(engine.reverb_shift.phase != 0);
+    p.wet_mode = DR_WET_DELAY;
+    dr_configure(&engine, p);
+    assert(engine.reverb_shift.phase == 0);
+}
+
 int main(void)
 {
+    test_reverb_shift();
     test_reverb_morph();
     test_reverb_level();
     test_listening_prints_wet();

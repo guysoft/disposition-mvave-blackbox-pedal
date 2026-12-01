@@ -264,7 +264,7 @@ const char *dc_help(const dr_params *params, uint32_t parameter)
         return "CLEAN INPUT VS LOOP AND WET";
     if (params->wet_mode == DR_WET_REVERB) {
         if (parameter == DR_DELAY) return "REVERB SIZE AND DECAY";
-        if (parameter == DR_REVERB) return "SMEAR / TAPS TO WASH";
+        if (parameter == DR_REVERB) return "TAPS TO WASH / HAZE NEAR MAX";
     }
     if (parameter == DR_CLOCK && params->shared_clock)
         return params->frozen ? "RETIME CAPTURE AND WET FX" : "NEW RATE STARTS NEW CAPTURE";

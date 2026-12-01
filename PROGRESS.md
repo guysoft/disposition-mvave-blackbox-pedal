@@ -1,5 +1,17 @@
 # Progress
 
+## Reverb frequency-shift haze — stage 3
+
+- The top quarter of MODIFY fades a small upward frequency shift into one
+  tank feedback branch: +3 Hz at the 16 kHz engine rate, following CLOCK.
+  This is a fixed Hz offset, not an octave voice. TIME retains its
+  spacing/decay mapping.
+- The host shifter test verifies 400 Hz becomes 403 Hz, with the 397 Hz
+  image and 400 Hz carrier each at least 29 dB below the wanted tone.
+  Integration tests cover the high-MODIFY gate and mode reset. Full
+  host/browser tests and the offline V17 build pass; no hardware timing
+  or listening comparison has been performed.
+
 ## Reverb tap cloud — stages 1+2
 
 - TIME still changes repeat spacing and decay together. MODIFY starts with

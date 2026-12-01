@@ -2,6 +2,7 @@
 #ifndef DISPOSITION_REALTIME_H
 #define DISPOSITION_REALTIME_H
 #include <stdint.h>
+#include "reverb_shift.h"
 
 #define DR_RATE 22059u            /* codec ~44117.6 Hz / 2 */
 #define DR_CODEC_RATE (2u * DR_RATE)
@@ -58,6 +59,7 @@ typedef struct {
     int32_t comb_damp[4];
     uint32_t reverb_age, reverb_time, reverb_smear;
     int32_t reverb_low, reverb_damp[8];
+    dr_reverb_shift reverb_shift;
     uint16_t tape_level, grain_level;
     uint16_t wet_level;
     uint16_t dub_level;

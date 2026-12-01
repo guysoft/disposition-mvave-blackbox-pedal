@@ -156,6 +156,7 @@ void dr_configure(dr_engine *engine, dr_params p)
         engine->reverb_time = (uint32_t)p.delay * 256u;
         engine->reverb_smear = (uint32_t)p.reverb * 256u;
         engine->reverb_low = 0;
+        engine->reverb_shift = (dr_reverb_shift){0};
         for (uint32_t i = 0; i < 8; i++) engine->reverb_damp[i] = 0;
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
     }
@@ -357,6 +358,16 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
     for (uint32_t k = 0; k < 8; k++) {
         int16_t *line = e->comb[k / 2u] + (k & 1u) * 2048u;
         int32_t normalized = mixed[k] * 181 / 512;
+        if (!k) {
+            /* Above 75% MODIFY, replace up to a quarter of one feedback
+             * branch with a half-level +3 Hz shift (at the 16 kHz clock).
+             * The attenuated branch leaves margin for quadrature error. */
+            int32_t haze = smear > 18432 ? smear - 18432 : 0;
+            if (haze) {
+                int32_t shifted = dr_shift_up(&e->reverb_shift, dr_sat(normalized), 805306u);
+                normalized += (shifted / 2 - normalized) * haze / 24576;
+            }
+        }
         int32_t feed = inject[(k >> 1) & 1u];
         line[age & 2047u] = dr_sat((k & 1u ? -feed : feed) + normalized * feedback / 16384);
     }
