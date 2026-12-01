@@ -1,5 +1,22 @@
 # Progress
 
+## Reverb return level — fixed
+
+- The reverb return was normalized for coherent peaks (/10 taps, /5 tank sum)
+  instead of perceived loudness, leaving the wash at roughly a third of its
+  feed. Engaging Reverb dropped a held signal by about 1.5 dB at the default
+  MIX and up to 9 dB with MIX at maximum, where only the quiet wash remains.
+- The four weighted taps now normalize to /8 and the eight tank pickups to /3,
+  measured on decaying-note phrases: the wash keeps 0.59-0.98 of the input
+  RMS across the TIME range (was 0.35-0.59) and the multi-tap bank 0.62-0.64
+  (was 0.50-0.51). A sustained 0.8 FS tone at the extreme corner still stays
+  under the saturation ceiling; a 0.97 FS sine held there clips lightly.
+- New `test_reverb_level` regression pins the loudness band on both knob
+  extremes with a decaying-note phrase, plus the runaway and peak bounds; the
+  previous scaling fails it. `tests/test_realtime.c` now links libm for the
+  phrase generator. Full host suite passes. Offline measurement only; not
+  flashed, no hardware operation.
+
 ## Wet-printed capture, browser panel and installer checks — landed
 
 - One uncommitted work set from a previous session, host-tested as a whole

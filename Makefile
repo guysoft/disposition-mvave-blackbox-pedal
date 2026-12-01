@@ -31,7 +31,7 @@ build/test-granular: tests/test_granular.c firmware/dsp/granular.c firmware/dsp/
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_granular.c firmware/dsp/granular.c -o $@ $(LDLIBS)
 
 build/test-realtime: tests/test_realtime.c firmware/dsp/realtime.c firmware/dsp/realtime.h | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_realtime.c firmware/dsp/realtime.c -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_realtime.c firmware/dsp/realtime.c -o $@ $(LDLIBS)
 
 build/test-controls-screen: tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/screen.h firmware/pedal/controls.h firmware/dsp/realtime.h firmware/ui/pedal_view.h firmware/ui/pedal_view.c firmware/ui/panel_font.h firmware/boards/blackbox/battery.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c -o $@
@@ -49,7 +49,7 @@ test: build/test-granular build/render build/test-realtime build/test-controls-s
 sanitize: | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_granular.c firmware/dsp/granular.c -o build/test-sanitize $(LDLIBS)
 	./build/test-sanitize
-	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_realtime.c firmware/dsp/realtime.c -o build/test-realtime-sanitize
+	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_realtime.c firmware/dsp/realtime.c -o build/test-realtime-sanitize $(LDLIBS)
 	./build/test-realtime-sanitize
 	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c -o build/test-controls-sanitize
 	./build/test-controls-sanitize

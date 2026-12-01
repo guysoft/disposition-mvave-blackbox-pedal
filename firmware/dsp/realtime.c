@@ -341,8 +341,12 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
         int32_t feed = inject[(k >> 1) & 1u];
         line[age & 2047u] = dr_sat((k & 1u ? -feed : feed) + normalized * feedback / 16384);
     }
-    early /= 10;
-    tail /= 5;
+    /* Normalize to perceived loudness, not coherent peaks. The four weighted
+     * taps only add coherently for period-aligned material; uncorrelated
+     * content leaves the old /10 and /5 near half and a third of the feed,
+     * so engaging the wash made the signal collapse. */
+    early /= 8;
+    tail /= 3;
     return early + (tail - early) * smear / 24576;
 }
 

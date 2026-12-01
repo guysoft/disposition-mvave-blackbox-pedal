@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "realtime.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -751,9 +752,55 @@ static void test_reverb_morph(void)
     puts("Reverb: sparse taps, delayed bloom, dense tail, decay and live sweeps PASS");
 }
 
+static void test_reverb_level(void)
+{
+    /* The wash must keep usable loudness when it replaces the dry signal:
+     * measure the return alone (MIX at maximum fades the dry copy out)
+     * against a decaying-note phrase, on both knob extremes. */
+    static const int32_t knobs[] = {0, 24576};
+    for (unsigned t = 0; t < 2; t++) {
+        for (unsigned smear = 0; smear < 2; smear++) {
+            dr_init(&engine);
+            dr_params p = engine.params;
+            p.wet_mode = DR_WET_REVERB;
+            p.loop_mode = DR_LOOP_TAPE;
+            p.mix = 32767;
+            p.delay = knobs[t];
+            p.reverb = smear ? 24576 : 0;
+            dr_configure(&engine, p);
+            uint64_t in_acc = 0, out_acc = 0;
+            uint32_t peak = 0;
+            unsigned clipped = 0;
+            for (uint32_t i = 0; i < DR_RATE * 4u; i++) {
+                double time = (double)i / DR_RATE;
+                double age = fmod(time, 0.2);
+                double note = 220.0 * (((int)(time / 0.2) % 3) == 1 ? 1.5 :
+                                      ((int)(time / 0.2) % 3) == 2 ? 2.0 : 1.0);
+                int32_t input = (int32_t)(16000 * sin(age * note * 6.2831853) *
+                                          exp(-age * 18));
+                int16_t out = dr_process(&engine, (int16_t)input);
+                if (i >= DR_RATE) {
+                    in_acc += (uint64_t)((int64_t)input * input);
+                    out_acc += (uint64_t)((int64_t)out * out);
+                    uint32_t magnitude = (uint32_t)(out < 0 ? -(int32_t)out : out);
+                    if (magnitude > peak) peak = magnitude;
+                    if (out == 32767 || out == -32768) clipped++;
+                }
+            }
+            /* Multi-tap echoes keep above 0.55 RMS of the phrase, the full
+             * wash above 0.45; runaway build-up stays under 2. */
+            assert(out_acc * 1000u >= in_acc * (smear ? 203u : 303u));
+            assert(out_acc <= in_acc * 4u);
+            assert(peak < 30000 && !clipped);
+        }
+    }
+    puts("Reverb level: taps and wash keep the return within a loudness band, bounded PASS");
+}
+
 int main(void)
 {
     test_reverb_morph();
+    test_reverb_level();
     test_listening_prints_wet();
     test_reverb_unity_mix();
     test_slice_modes();
