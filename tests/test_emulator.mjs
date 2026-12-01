@@ -101,9 +101,9 @@ for (const rate of [44100, 48000]) {
       }
       return peak;
     };
-    for (const source of ["pluck", "chord", "pulse"]) {
+    for (const source of ["pluck", "chord", "strum", "pad", "pulse", "strike"]) {
       worklet.port.onmessage({data: {source}});
-      assert.ok(process(0.4) > 0.02);
+      assert.ok(process(0.8) > 0.02, `${source} should be audible`);
     }
     worklet.port.onmessage({data: {source: "live", key: 0, down: true}});
     worklet.port.onmessage({data: {key: 0, down: false}});
@@ -115,6 +115,9 @@ for (const rate of [44100, 48000]) {
     assert.equal(worklet.core.emu_view(), 3);
     for (let i = 0; i < input.length; i++) input[i] = 0.25 * Math.sin(i * Math.PI / 32);
     assert.ok(process(0.4) > 0.02);
+    worklet.port.onmessage({data: {source: "silence"}});
+    process(3);
+    assert.ok(process(0.4) < 0.01, "Silence should ignore connected audio input");
     assert.ok(snapshots > 10);
   });
 }
@@ -158,7 +161,7 @@ test("max Reverb on the browser pluck keeps a smooth tail and decays to silence"
   assert.equal(render(0.064).peak, 0, "idle wet tank must be silent");
   send({source: "pluck"});
   const phrase = render(4);
-  send({source: "live"}); // disconnected input, without clearing the wet tank
+  send({source: "silence"}); // stop feeding the tank without clearing it
   const tail = render(1);
   const later = render(3);
   render(8);

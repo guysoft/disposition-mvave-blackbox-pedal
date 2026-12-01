@@ -92,7 +92,8 @@ async function applySource(deviceId = "") {
   setGain();
   node?.port.postMessage({source: mode});
   if (mode !== "live") {
-    status.textContent = node ? `Playing ${source.selectedOptions[0].textContent.toLowerCase()}.` :
+    status.textContent = mode === "silence" ? "No input. Held loops and effect tails can still play." :
+      node ? `Playing ${source.selectedOptions[0].textContent.toLowerCase()}.` :
       "Press Start audio to play the selected test signal.";
     return;
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 const tau = 2 * Math.PI;
 const notes = [110, 164.81, 220, 196, 146.83, 164.81, 130.81, 196];
+const strumNotes = [146.83, 220, 329.63, 369.99, 440];
 
 function signal(source, frame, rate) {
   const t = frame / rate;
@@ -16,10 +17,38 @@ function signal(source, frame, rate) {
     return 0.105 * fade * (Math.sin(tau * 130.81 * t) + Math.sin(tau * 196 * t) +
       Math.sin(tau * 261.63 * t));
   }
+  if (source === "strum") {
+    // Same voicing and note spacing as the offline reverb chord demo.
+    const age = t % 6;
+    if (age >= 2.5) return 0;
+    let chord = 0;
+    for (let i = 0; i < strumNotes.length; i++) {
+      const noteAge = age - i * 0.034;
+      if (noteAge < 0) break;
+      const a = tau * strumNotes[i] * noteAge;
+      chord += (Math.sin(a) + 0.28 * Math.sin(2 * a) + 0.14 * Math.sin(3 * a)) *
+        (1 - Math.exp(-noteAge * 220)) * Math.exp(-noteAge * 5);
+    }
+    return 0.137 * chord;
+  }
+  if (source === "pad") {
+    const age = t % 7;
+    if (age >= 3) return 0;
+    const swell = Math.sin(Math.PI * age / 3) ** 2;
+    return 0.095 * swell * (Math.sin(tau * 110 * age) + Math.sin(tau * 164.81 * age) +
+      Math.sin(tau * 261.63 * age) + 0.5 * Math.sin(tau * 329.63 * age));
+  }
   if (source === "pulse") {
     const age = t % 0.75;
     return 0.4 * Math.sin(tau * 330 * age) * Math.exp(-age * 130);
   }
+  if (source === "strike") {
+    const age = t % 3;
+    if (age >= 0.2) return 0;
+    return 0.42 * Math.exp(-age * 55) * (Math.sin(tau * 210 * age) +
+      0.55 * Math.sin(tau * 733 * age) + 0.35 * Math.sin(tau * 1943 * age));
+  }
+  // Silence feeds zero into the pedal, rather than muting its output.
   return 0;
 }
 

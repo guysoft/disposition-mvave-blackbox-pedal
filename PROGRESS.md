@@ -1,5 +1,15 @@
 # Progress
 
+## Browser audition sources
+
+- The web app adds three synthetic inputs: the arpeggiated voicing from the
+  reverb A/B demo, a swelling pad, and a percussion hit. Each leaves a quiet
+  gap to hear the effect decay. The explicit Silence source feeds zero
+  without muting held loops or effect tails. These are browser audition
+  inputs only; physical pedal inputs and DSP controls are unchanged.
+- Full host and browser-engine tests passed. The web bundle, including the
+  redesigned reverb, was deployed and verified against the local build.
+
 ## Reverb frequency-shift haze — stage 3
 
 - The top quarter of MODIFY fades a small upward frequency shift into one
