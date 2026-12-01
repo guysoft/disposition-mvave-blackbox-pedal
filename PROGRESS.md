@@ -1,5 +1,22 @@
 # Progress
 
+## Routed loops are fully wet in Reverb — fixed
+
+- Reverb kept an unprocessed copy of a loop routed through it (at 77% with the
+  default MIX, unity at noon), unlike Delay and Slip which replace the loop
+  with their wet return. The dry copy masked the TIME and MODIFY knobs: on a
+  held routed loop they only reshuffled a quiet layer at 0.3-0.45 of the loop
+  level.
+- Routed loops are now replaced by the wet return like the other wet modes;
+  un-routed loops, and Wet off, play the dry copy back at the wet gain. With
+  the level fix, full TIME/MODIFY sweeps now change a routed held loop by
+  1.8-2.4 of its total RMS (was 0.6-0.8), and the wash carries 0.40-0.75 of
+  the loop level across the knob grid.
+- `test_reverb_unity_mix` now pins the replaced loop, the dry return on Wet
+  off and the loop resurfacing through the taps; the old assertions pinned
+  the masked dry copy and were replaced. Full host suite passes. Offline
+  measurement only; not flashed, no hardware operation.
+
 ## Reverb return level — fixed
 
 - The reverb return was normalized for coherent peaks (/10 taps, /5 tank sum)

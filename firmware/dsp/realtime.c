@@ -802,12 +802,12 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                     dry = dr_reverb_dry_gain(mix);
                     int32_t wet_gain = dr_reverb_wet_gain(mix);
                     if (is_tape) {
+                        /* A loop routed through Reverb is replaced by the wet
+                         * return, like Delay and Slip. Un-routed loops, and
+                         * Wet off, play the dry copy back at the wet gain. */
                         int32_t wet_loop = audio->route_loop * engine->wet_level / DR_WET_RAMP;
-                        /* Keep the routed loop audible at noon; fade its dry
-                         * copy out above noon only when it feeds the effect. */
-                        int32_t routed_gain = dry < wet_gain ? dry : wet_gain;
-                        int32_t loop_gain = wet_gain + (routed_gain - wet_gain) * wet_loop / (int32_t)DR_TAPE_RAMP;
-                        wet = wet * wet_gain / 32768 + tape * loop_gain / 32768;
+                        int32_t direct = tape * ((int32_t)DR_TAPE_RAMP - wet_loop) / (int32_t)DR_TAPE_RAMP;
+                        wet = (wet + direct) * wet_gain / 32768;
                         dry = dr_routed_dry_gain(engine, audio);
                     } else {
                         int32_t wet_input = DR_TAPE_RAMP * engine->wet_level / DR_WET_RAMP;

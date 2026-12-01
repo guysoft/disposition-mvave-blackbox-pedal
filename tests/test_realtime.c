@@ -680,15 +680,27 @@ static void test_reverb_unity_mix(void)
         dr_configure(&engine, p);
         for (unsigned i = 0; i < 360; i++)
             dr_audio_sample(&path, &engine, 0, 32768, 1);
-        assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == note);
-        assert(dr_audio_sample(&path, &engine, 8388607, 32768, 1) == 8388607);
-        /* Above noon, routed dry loop fades out; direct Input route stays up. */
-        p.mix = 32767;
-        dr_configure(&engine, p);
+        /* The routed loop is replaced by the wet return: only the Input
+         * route keeps a dry copy while the return is still empty. */
+        int routed = route != DR_ROUTE_INPUT;
         assert(dr_audio_sample(&path, &engine, 0, 32768, 1) ==
-               (route == DR_ROUTE_INPUT ? note : 0));
+               (routed ? 0 : note));
+        assert(dr_audio_sample(&path, &engine, 8388607, 32768, 1) == 8388607);
+        if (routed) {
+            /* The loop comes back through the reverb taps. */
+            int returned = 0;
+            for (unsigned i = 0; i < DR_CODEC_RATE / 2u && !returned; i++)
+                returned = dr_audio_sample(&path, &engine, 0, 32768, 1) != 0;
+            assert(returned);
+        }
+        /* Wet off plays the dry loop back on every route. */
+        p.wet_off = 1;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < 512; i++)
+            dr_audio_sample(&path, &engine, 0, 32768, 1);
+        assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == note);
     }
-    puts("Reverb MIX: unity dry and wet at noon, unity loop on all routes, bounded output PASS");
+    puts("Reverb MIX: unity dry and wet at noon, routed loops replaced, dry return on Wet off PASS");
 }
 
 static void test_reverb_morph(void)
