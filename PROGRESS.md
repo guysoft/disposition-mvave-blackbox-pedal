@@ -1,5 +1,22 @@
 # Progress
 
+## Wet-printed capture, browser panel and installer checks — landed
+
+- One uncommitted work set from a previous session, host-tested as a whole
+  before landing: shared Tape, Stretch and Env listening now records the live
+  dry/wet blend at the recording tick; Wet off and bypass still record dry.
+  The held loop can feed Wet through the route selector, but only Listening
+  prints effects and Tape overdub keeps writing clean input.
+- Host tests pin the printed tail on all routes, route-independent capture,
+  overdub never writing the effect back, and the reverb-mode loop gains.
+- The browser panel follows the physical layout: a draggable PARA dial with
+  click/hold, panel shortcuts, footswitch buttons lit from the firmware LED
+  mask, and a rotating MASTER knob. The installer checker compares a connected
+  pedal with the pinned release. `deploy.sh` builds, tests, publishes and
+  verifies the bundle on golem5.
+- Host-tested only: the C suites, 60 pytest cases and the Node tests pass on
+  this exact tree. Not flashed; no hardware operation was performed.
+
 ## Screen readback diagnostic — installed and hardware-read on V17
 
 - Added read-only diagnostic `0x68` SCREEN: freeze, read 16 RGB565 pixels at a

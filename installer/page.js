@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { identify, inspectPackage, maxPackageBytes } from "./check.js";
+import { identify, inspectPackage, latest, maxPackageBytes, readiness } from "./check.js";
 
 const connect = document.querySelector("#connect");
 const device = document.querySelector("#device");
@@ -15,9 +15,11 @@ connect.addEventListener("click", async () => {
   device.textContent = "Checking…";
   try {
     access ??= await navigator.requestMIDIAccess({sysex: true});
-    const {mode, source, fault, flashSupported} = await identify(access);
+    const current = await identify(access);
+    const {mode, source, fault, flashSupported} = current;
     device.textContent = `Disposition (${mode})\nInstalled source SHA-256: ${source}\n` +
-      `Audio fault: ${fault}; flash ID reported supported: ${flashSupported ? "yes" : "no"}.`;
+      `Audio fault: ${fault}; flash ID reported supported: ${flashSupported ? "yes" : "no"}.\n` +
+      `Check against ${latest.version}: ${readiness(current)}`;
   } catch (error) {
     device.textContent = `Could not check pedal: ${error.message}`;
   } finally {

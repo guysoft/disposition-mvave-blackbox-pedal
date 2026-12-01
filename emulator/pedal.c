@@ -76,6 +76,10 @@ uint32_t emu_rate(void) { return DR_CODEC_RATE; }
 uint32_t emu_state_size(void) { return sizeof state; }
 void *emu_state(void) { return &state; }
 uint32_t emu_view(void) { return state.panel.view; }
+uint32_t emu_leds(void)
+{
+    return ds_status_leds(&state.view.params, 1, state.view.loop_pulse);
+}
 
 void emu_init(void)
 {

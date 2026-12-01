@@ -18,9 +18,9 @@ Try **Tape** for speed and direction changes, **Stretch** for slowing or repeati
 
 ## Installing on a pedal
 
-**Tested on one M‑VAVE ANN BlackBox V17. Other revisions are untested.**
+To build and flash the firmware, follow the [installation instructions](docs/FIRMWARE.md). Tested on one M‑VAVE ANN BlackBox V17.
 
-See [building and flashing instructions](docs/FIRMWARE.md). There is no ready-to-flash release or browser flasher yet. The current updater is for supervised updates on the surveyed unit, not a general installer.
+The [browser firmware checker](https://disposition.kitch.win/installer/) can check your pedal and firmware file. It does not flash yet.
 
 ## License
 

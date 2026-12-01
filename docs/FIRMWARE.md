@@ -103,8 +103,8 @@ The looper records the dry/Slip mix while listening, and Slip keeps sampling
 live input even when the separate grain buffer is frozen.
 Independent wet bypass, routing and standalone Reverb remain unavailable.
 
-In **Switches → Loop Mode**, choose Tape while listening to start a fresh
-dry capture; choose Grains to return to the original engine. Loop mode changes
+In **Switches → Loop Mode**, choose Tape while listening; choose Grains to
+return to the original engine. Loop mode changes
 are locked while frozen. Tape CLOCK uses 2k/3k/4k/6k/8k/12k/16k/24k/32k/48k/64k
 labels, with actual recording rates of 1–32 kHz. Full windows range from
 32.77 s to 1.02 s at the extremes. Pedal **REV** selects CLOCK, **MOD** selects
@@ -121,7 +121,7 @@ Tape SPEED multiplier.
 
 **Shared CLOCK** is the granular build's default. The same eleven positions
 control both loop engines and the wet engine. Grains and Tape share the same
-recent dry capture. Grains plays while listening as well as while frozen.
+recent capture. Grains records dry and plays while listening as well as while frozen.
 New grains use the displayed size and density in real time at every rate;
 grains already playing change speed with CLOCK. Turning CLOCK while frozen
 changes playback without rewriting the captured audio.
@@ -285,8 +285,9 @@ retry or recover a failed install.
 
 Run `make serve`, then open <http://localhost:8765/installer/> in desktop
 Chrome or Edge. Connect a pedal already running Disposition with a USB data
-cable. **Check connected pedal** queries runtime status and the source hash
-over Web MIDI. The local `.fwsc` picker shows the container's product marker
+cable. **Check connected pedal** queries runtime status, MASTER level, and the
+source hash over Web MIDI, and compares the installed build to the pinned release.
+The local `.fwsc` picker shows the container's product marker
 and SHA-256; only an exact known digest is recognized. This is not a board,
 backup, or flash-compatibility check.
 
@@ -300,8 +301,12 @@ checker has no update or recovery path and uploads no files.
 Select **Switches → Routing**. With Tape held and the wet side on, **Input**
 feeds the wet effect from guitar and keeps Tape direct; **Both** feeds guitar
 and Tape into the effect; **Loop** feeds only Tape so the live guitar stays
-clean. Both and Loop replace the direct Tape return with the processed one,
-rather than playing an extra clean copy. MIX controls the combined returns.
+clean. Both and Loop replace the direct Tape return for Delay and Slip.
+Reverb keeps the direct loop at noon MIX and fades it above noon when routed
+through Wet.
 Turning wet off brings back direct Tape without releasing the capture.
-While listening, the wet effect uses guitar regardless of the selected route.
-Capture is still dry. Routing is unavailable in Grains and Legacy.
+While listening in Tape, Stretch, or Env, the capture records the live dry/wet
+blend before MASTER, regardless of the selected route. Turn Wet off for a dry
+capture. To catch a held loop's reverb trails, route it through Reverb, release
+Capture, then engage it again. Tape overdubs still record only clean input.
+Routing is unavailable in Grains and Legacy.

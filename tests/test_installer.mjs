@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { identify, inspectPackage, maxPackageBytes } from "../installer/check.js";
+import { identify, inspectPackage, latest, maxPackageBytes, readiness } from "../installer/check.js";
 
 const requests = [
   [240, 0, 50, 1, 3, 0, 0, 64, 127, 247], // runtime_protocol.py STATUS
   [240, 0, 50, 9, 3, 0, 0, 64, 127, 247], // runtime_protocol.py SOURCE
+  [240, 0, 50, 17, 3, 0, 0, 64, 127, 247], // runtime_protocol.py LEVELS
 ];
 
 function fixtureReply(command, body, corrupt = false) {
@@ -39,20 +40,28 @@ function mockMidi({corrupt = false, drop = false} = {}) {
       access.dispatchEvent(new Event("statechange"));
       return;
     }
-    const body = new Uint8Array(32).fill(i ? 0xab : 0);
+    const body = new Uint8Array(32).fill(i === 1 ? 0xab : 0);
     if (!i) body[0] = body[2] = body[28] = 1;
+    if (i === 2) body[24] = 100;
     const packet = new Event("midimessage");
-    packet.data = fixtureReply(i ? 0x62 : 0x60, body, corrupt);
+    packet.data = fixtureReply(0x60 + 2 * i, body, corrupt);
     input.dispatchEvent(packet);
   };
   return {access, input, output, sent};
 }
 
-test("checker sends only status and source requests and closes both ports", async () => {
+test("checker sends only read-only diagnostic requests and closes both ports", async () => {
   const {access, input, output, sent} = mockMidi();
-  assert.deepEqual(await identify(access), {
-    mode: "granular", source: "ab".repeat(32), fault: 0, flashSupported: true,
+  const device = await identify(access);
+  assert.deepEqual(device, {
+    mode: "granular", source: "ab".repeat(32), fault: 0, lateBlocks: 0,
+    lcdTimeouts: 0, flashSupported: true, master: 100,
   });
+  assert.match(readiness(device), /Turn MASTER fully down/);
+  assert.match(readiness({...device, master: 0}), /Read-only checks passed/);
+  assert.match(readiness({...device, fault: 1}), /runtime fault/);
+  assert.match(readiness({...device, flashSupported: false}), /supported flash ID/);
+  assert.match(readiness({...device, source: latest.source}), /already running/);
   assert.deepEqual(sent, requests);
   assert.ok(!input.opened && !output.opened);
 });

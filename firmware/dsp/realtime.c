@@ -716,9 +716,23 @@ static int32_t dr_mix24(int32_t input, int32_t gain)
     return input / 32768 * gain + input % 32768 * gain / 32768;
 }
 
+/* Live input gain is shared by the monitor and the retrospective write bus. */
+static int32_t dr_routed_dry_gain(const dr_engine *e, const dr_audio *a)
+{
+    int32_t mix = e->params.mix;
+    if (e->params.wet_mode == DR_WET_REVERB) {
+        int32_t dry = dr_reverb_dry_gain(mix);
+        int32_t wet_input = a->route_input * e->wet_level / DR_WET_RAMP;
+        return dry + (32768 - dry) * ((int32_t)DR_TAPE_RAMP - wet_input) / DR_TAPE_RAMP;
+    }
+    int32_t dry = 32767 - mix + dr_tape_dry_restore(e);
+    /* Loop-only leaves the instrument clean. */
+    return dry + (32767 - dry) * ((int32_t)DR_TAPE_RAMP - a->route_input) *
+                 e->wet_level / (int32_t)(DR_TAPE_RAMP * DR_WET_RAMP);
+}
+
 static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry, int32_t tape)
 {
-    if (!e->params.frozen) dr_capture(e, dry);
     int16_t feed = dr_sat(((int32_t)dry * a->route_input + tape * a->route_loop) /
                           (int32_t)DR_TAPE_RAMP);
     int32_t wet = e->params.wet_mode == DR_WET_DELAY ? dr_delay_echo(e, feed) :
@@ -726,7 +740,18 @@ static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry,
                   e->params.wet_mode == DR_WET_REVERB ? dr_wet_reverb(e, feed) :
                   dr_space(e, feed) - feed;
     e->wet_level = dr_ramp(e->wet_level, e->params.wet_off ? 0 : DR_WET_RAMP);
-    return dr_sat(wet * e->wet_level / (int32_t)DR_WET_RAMP);
+    int16_t tail = dr_sat(wet * e->wet_level / (int32_t)DR_WET_RAMP);
+    /* Only Listening prints effects. Overdub takes clean input in dr_tape_play. */
+    if (!e->params.frozen) {
+        int16_t recorded = dry;
+        if (!e->params.bypass && !e->params.wet_off && e->params.mix) {
+            int32_t mix = e->params.mix;
+            int32_t wet_gain = e->params.wet_mode == DR_WET_REVERB ? dr_reverb_wet_gain(mix) : mix;
+            recorded = dr_sat(dry * dr_routed_dry_gain(e, a) / 32768 + tail * wet_gain / 32768);
+        }
+        dr_capture(e, recorded);
+    }
+    return tail;
 }
 
 int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
@@ -772,25 +797,23 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                 if (engine->params.wet_mode == DR_WET_REVERB) {
                     dry = dr_reverb_dry_gain(mix);
                     int32_t wet_gain = dr_reverb_wet_gain(mix);
-                    int32_t input_amount = is_tape ? audio->route_input : DR_TAPE_RAMP;
-                    int32_t wet_input = input_amount * engine->wet_level / DR_WET_RAMP;
                     if (is_tape) {
                         int32_t wet_loop = audio->route_loop * engine->wet_level / DR_WET_RAMP;
                         /* Keep the routed loop audible at noon; fade its dry
                          * copy out above noon only when it feeds the effect. */
                         int32_t routed_gain = dry < wet_gain ? dry : wet_gain;
-                        int32_t loop_gain = wet_gain + (routed_gain - wet_gain) * wet_loop / DR_TAPE_RAMP;
+                        int32_t loop_gain = wet_gain + (routed_gain - wet_gain) * wet_loop / (int32_t)DR_TAPE_RAMP;
                         wet = wet * wet_gain / 32768 + tape * loop_gain / 32768;
+                        dry = dr_routed_dry_gain(engine, audio);
+                    } else {
+                        int32_t wet_input = DR_TAPE_RAMP * engine->wet_level / DR_WET_RAMP;
+                        dry += (32768 - dry) * ((int32_t)DR_TAPE_RAMP - wet_input) / DR_TAPE_RAMP;
                     }
-                    dry += (32768 - dry) * ((int32_t)DR_TAPE_RAMP - wet_input) / DR_TAPE_RAMP;
                 } else if (is_tape) {
                     int32_t wet_loop = audio->route_loop * engine->wet_level / (int32_t)DR_WET_RAMP;
                     int32_t direct = tape * ((int32_t)DR_TAPE_RAMP - wet_loop) / (int32_t)DR_TAPE_RAMP;
                     wet = (wet + direct) * engine->params.mix / 32768;
-                    dry += dr_tape_dry_restore(engine);
-                    /* Loop-only routes the captured phrase, not the live guitar. */
-                    dry += (32767 - dry) * ((int32_t)DR_TAPE_RAMP - audio->route_input) *
-                           engine->wet_level / (int32_t)(DR_TAPE_RAMP * DR_WET_RAMP);
+                    dry = dr_routed_dry_gain(engine, audio);
                 }
                 output = dr_mix24(input, dry) + wet * 256;
             }

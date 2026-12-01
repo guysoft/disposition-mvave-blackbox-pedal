@@ -17,6 +17,22 @@ function makeWorklet(rate, onSnapshot = () => {}) {
   return new Worklet({processorOptions: {module}});
 }
 
+test("virtual FX and CAB LEDs read the firmware snapshot, not shortcut presses", () => {
+  const core = new WebAssembly.Instance(module).exports;
+  core.emu_init();
+  const step = (keys, frames = 1200) => {
+    for (let i = 0; i < frames; i++) core.emu_sample(0, keys, 0);
+    core.emu_snapshot();
+    return core.emu_leds();
+  };
+  assert.equal(step(0), 1);
+  assert.equal(step(1 << 1), 1); // FX selects a parameter, not Wet state.
+  assert.equal(step(1 << 7), 0);
+  assert.equal(step(1 << 8), 0); // Capture commits on release.
+  assert.equal(step(0), 2);
+  assert.equal(step(1 << 6), 2); // CAB focus does not change the loop LED.
+});
+
 test("held PCM restores audibly; released and malformed loops do not", () => {
   const core = new WebAssembly.Instance(module).exports;
   core.emu_init();

@@ -54,9 +54,12 @@ preserve histories across live clock edits. Shared Grains and Tape can switch
 while listening without discarding PCM; switching to or from Legacy invalidates
 the incompatible history. In Shared, a live rate edit also invalidates the
 capture and resets the input accumulator, without clearing wet history.
-The shared capture is dry; live grains run before the wet mix. Grain birth
-spacing and new grain lengths use the current tick rate. Neither path adds
-a sample allocation.
+The shared Grains capture is dry; live grains run before the wet mix. Shared
+Tape, Stretch and Env capture the live dry/wet blend at the recording tick,
+before codec interpolation and MASTER. Wet off and bypass record dry.
+The held loop can feed Wet through the route selector, but only Listening
+prints effects; Tape overdub uses clean input. Grain birth spacing and new
+grain lengths use the current tick rate. Neither path adds a sample allocation.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead
@@ -117,3 +120,15 @@ It sends a small UI snapshot about every 120 ms; the main thread renders
 it using a second Wasm instance so canvas work cannot block audio.
 `make test-emulator` compares native and Wasm audio and framebuffer bytes
 before resampling and tests both 44.1 kHz and 48 kHz worklet paths.
+## Browser deployment
+
+The front panel uses the firmware LCD unchanged (240 × 240, displayed up to
+480 × 480). PARA rotation sends encoder steps; PARA Click and the two
+footswitches send button edges to the same debouncer as the device. FX and CAB
+read the firmware LED mask from the display snapshot.
+
+Run `./deploy.sh` to test the current checkout and publish the browser pedal
+to `disposition.kitch.win`. It checks `.venv`, the sibling `mvave/.venv`,
+then system Python for pytest. Set `PYTHON` to override.
+The script backs up the previous web bundle on golem5 and verifies the live
+files against the build. It leaves `/installer/` and pedal firmware untouched.

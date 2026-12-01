@@ -220,7 +220,7 @@ static void test_shared_clock(void)
     p.delay_ms = 100;
     dr_configure(&engine, p);
     while (!engine.delay_filled) dr_audio_sample(&path, &engine, 4096000, 16384, 1);
-    assert(engine.delay_length == 1600 && engine.memory[0] > 0);
+    assert(engine.delay_length == 1600 && engine.wet_history[0] > 0);
     p.tape_clock = 6; /* 32K → 16K after the impulse is already in the line. */
     dr_configure(&engine, p);
     assert(engine.delay_target == 1600 && engine.delay_filled == 1 && !engine.delay_fade);
@@ -228,7 +228,11 @@ static void test_shared_clock(void)
     uint32_t frames = 0;
     while (frames < DR_CODEC_RATE && !dr_audio_sample(&path, &engine, 0, 16384, 1)) frames++;
     assert(frames > DR_CODEC_RATE * 199u / 1000u && frames < DR_CODEC_RATE * 201u / 1000u);
-    assert(engine.memory[0] == 0 && engine.memory[engine.valid - 1u] == 0);
+    dr_audio_sample(&path, &engine, 0, 16384, 1);
+    int echo_printed = 0;
+    for (unsigned i = 1598; i < engine.valid; i++) echo_printed |= engine.memory[i] > 0;
+    assert(echo_printed);
+    assert(engine.memory[0] == 0);
     p.delay_ms = 120;
     dr_configure(&engine, p);
     assert(engine.delay_target == 1920 && engine.delay_length == 1600);
@@ -319,10 +323,13 @@ static void test_capture_switch(void)
             p.clock_milli = shared ? 1000 : 500 << clock;
             p.loop_mode = DR_LOOP_TAPE;
             p.mix = 32767;
+            p.wet_off = (uint8_t)shared; /* Record a clean ramp fixture in Shared. */
             p.delay = p.reverb = 0;
             dr_configure(&engine, p);
-            for (uint32_t i = 0; i < DR_CODEC_RATE / 4u; i++)
-                assert(!dr_audio_sample(&path, &engine, 4096000, 16384, 1));
+            for (uint32_t i = 0; i < DR_CODEC_RATE / 4u; i++) {
+                int32_t out = dr_audio_sample(&path, &engine, 4096000, 16384, 1);
+                if (!shared) assert(!out);
+            }
             assert(engine.valid);
             uint32_t write = engine.write;
             int32_t previous = 0;
@@ -408,11 +415,13 @@ static void test_tape_routing(void)
         p.feedback = 0;
         p.mix = 32767;
         p.routing = route;
+        p.wet_off = 1; /* Seed a known clean loop for the routing check. */
         dr_configure(&engine, p);
         for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
             dr_audio_sample(&path, &engine, 4096 * 256, 16384, 1);
         assert(engine.memory[0] == 4096 && engine.memory[engine.valid - 1u] == 4096);
         p.frozen = 1;
+        p.wet_off = 0;
         dr_configure(&engine, p);
         int32_t out = 0;
         for (uint32_t i = 0; i < DR_CODEC_RATE / 10; i++)
@@ -468,6 +477,30 @@ static void test_tape_overdub(void)
         for (unsigned i = 0; i < valid; i++) sum -= (uint32_t)engine.memory[i];
         assert(heard && !sum && engine.write == write && engine.valid == valid && engine.params.frozen);
     }
+    /* Both routes the loop through the effect, but the effect must never be
+     * written back by overdub. Compare against the same run with Wet off. */
+    for (unsigned wet = 0; wet < 2; wet++) {
+        dr_engine *e = wet ? &engine : &same;
+        dr_init(e);
+        dr_audio path = {0};
+        dr_params p = e->params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.routing = DR_ROUTE_BOTH;
+        p.wet_mode = DR_WET_REVERB;
+        p.reverb = 24576;
+        p.wet_off = 1;
+        dr_configure(e, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE / 4u; i++)
+            dr_audio_sample(&path, e, i < 2048 ? 4096 * 256 : 0, 32768, 1);
+        p.frozen = p.overdub = 1;
+        p.wet_off = !wet;
+        dr_configure(e, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+            dr_audio_sample(&path, e, i < 2048 ? 2048 * 256 : 0, 32768, 1);
+    }
+    assert(engine.valid == same.valid && engine.write == same.write);
+    assert(!memcmp(engine.memory, same.memory, engine.valid * sizeof(engine.memory[0])));
 }
 
 static void test_soft_stretch(void)
@@ -552,6 +585,49 @@ static void test_slice_modes(void)
     assert(engine.write == write && engine.valid == valid && engine.params.frozen);
 }
 
+static void test_listening_prints_wet(void)
+{
+    static int16_t reference[DR_CAPACITY];
+    for (unsigned k = 0; k < DR_ROUTES + 2u; k++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.tape_clock = 8;
+        p.tape_speed = 5; /* forward, unity */
+        p.wet_mode = DR_WET_REVERB;
+        p.mix = 16384;
+        p.reverb = 24576;
+        p.routing = k < DR_ROUTES ? k : DR_ROUTE_LOOP;
+        p.wet_off = k == DR_ROUTES;
+        p.bypass = k == DR_ROUTES + 1u;
+        dr_configure(&engine, p);
+        /* MASTER muted: the printed tail must still reach the capture ring. */
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++)
+            dr_audio_sample(&path, &engine, i < 1000 ? 8192 * 256 : 0, 0, 1);
+        unsigned tail = 0;
+        for (unsigned i = 800; i < engine.valid; i++)
+            if (engine.memory[i]) tail++;
+        if (k == 0) memcpy(reference, engine.memory, engine.valid * sizeof(reference[0]));
+        if (k < DR_ROUTES) {
+            assert(tail > 100);
+            assert(!memcmp(reference, engine.memory, engine.valid * sizeof(reference[0])));
+        } else {
+            assert(!tail && engine.memory[0] == 8192);
+        }
+        p.frozen = p.wet_off = 1;
+        p.bypass = 0;
+        dr_configure(&engine, p);
+        int heard_tail = 0;
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u - 4u; i++) {
+            int32_t out = dr_audio_sample(&path, &engine, 0, 32768, 1);
+            if (i > 3000 && out) heard_tail = 1;
+        }
+        assert(heard_tail == (k < DR_ROUTES));
+    }
+}
+
 static void test_reverb_unity_mix(void)
 {
     static const int32_t mix[] = {0, 8192, 16384, 32767};
@@ -588,21 +664,28 @@ static void test_reverb_unity_mix(void)
         p.wet_mode = DR_WET_REVERB;
         p.mix = 16384;
         p.routing = route;
+        p.wet_off = 1; /* Isolate dry loop gain from the printed wet return. */
         dr_configure(&engine, p);
         for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++)
             dr_audio_sample(&path, &engine, note, 32768, 1);
-        /* Capture is still dry, with no MIX attenuation. */
+        /* With Wet off, capture is dry and unattenuated. */
         assert(engine.memory[(engine.write - 1u) & DR_MASK] == note / 256);
         p.frozen = 1;
         /* Reset only the wet history before measuring the loop's first pass. */
         p.wet_mode = DR_WET_DELAY;
         dr_configure(&engine, p);
         p.wet_mode = DR_WET_REVERB;
+        p.wet_off = 0;
         dr_configure(&engine, p);
         for (unsigned i = 0; i < 360; i++)
             dr_audio_sample(&path, &engine, 0, 32768, 1);
         assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == note);
         assert(dr_audio_sample(&path, &engine, 8388607, 32768, 1) == 8388607);
+        /* Above noon, routed dry loop fades out; direct Input route stays up. */
+        p.mix = 32767;
+        dr_configure(&engine, p);
+        assert(dr_audio_sample(&path, &engine, 0, 32768, 1) ==
+               (route == DR_ROUTE_INPUT ? note : 0));
     }
     puts("Reverb MIX: unity dry and wet at noon, unity loop on all routes, bounded output PASS");
 }
@@ -671,6 +754,7 @@ static void test_reverb_morph(void)
 int main(void)
 {
     test_reverb_morph();
+    test_listening_prints_wet();
     test_reverb_unity_mix();
     test_slice_modes();
     test_soft_stretch();

@@ -2,10 +2,11 @@
 const $ = id => document.getElementById(id);
 const start = $("start"), source = $("source"), device = $("device");
 const monitor = $("monitor"), status = $("status"), volume = $("volume");
-const overdub = $("overdub");
 const stretch = $("stretch");
 const canvas = $("lcd"), ctx = canvas.getContext("2d");
 const image = ctx.createImageData(240, 240);
+const controls = $("controls"), para = $("para-turn");
+const fx = controls.querySelector('[data-key="1"]'), cab = controls.querySelector('[data-key="6"]');
 let audio, node, gain, stream, inputNode, renderer;
 let inputRequest = 0;
 let monitoring = false;
@@ -38,6 +39,9 @@ function draw() {
   }
   ctx.putImageData(image, 0, 0);
   canvas.dataset.view = renderer.emu_view();
+  const leds = controls.disabled ? 0 : renderer.emu_leds();
+  fx.dataset.lit = String(Boolean(leds & 1));
+  cab.dataset.lit = String(Boolean(leds & 2));
 }
 
 async function load() {
@@ -63,6 +67,7 @@ const moduleReady = load().catch(error => {
 });
 
 function setGain() {
+  volume.parentElement.style.setProperty("--angle", `${Number(volume.value) * 2.7 - 135}deg`);
   if (!gain) return;
   const position = Number(volume.value) / 50;
   const level = source.value === "live" && !monitoring ? 0 :
@@ -162,19 +167,15 @@ start.addEventListener("click", async () => {
       else if (data.loop) storeLoop(data.loop);
       else if (data.held) node.port.postMessage({saveLoop: true});
       else if (data.held === false) storeLoop(null);
-      else if ("dub" in data) {
-        overdub.disabled = data.dub === 0;
-        overdub.setAttribute("aria-pressed", String(data.dub === 2));
-        overdub.textContent = data.dub === 2 ? "Stop overdub" : "Hold overdub";
-      }
     };
     node.addEventListener("processorerror", () => {
       stopInput();
-      $("controls").disabled = true;
+      controls.disabled = true;
+      draw();
       status.textContent = "The audio engine stopped. Reload to retry.";
     });
     start.textContent = "Audio running";
-    $("controls").disabled = false;
+    controls.disabled = false;
     await applySource();
   } catch (error) {
     await audio?.close().catch(() => {});
@@ -186,8 +187,6 @@ start.addEventListener("click", async () => {
 
 source.addEventListener("change", () => applySource());
 stretch.addEventListener("change", () => node?.port.postMessage({softStretch: stretch.value === "soft"}));
-overdub.addEventListener("click", () =>
-  node?.port.postMessage({overdub: overdub.getAttribute("aria-pressed") !== "true"}));
 device.addEventListener("change", () => applySource(device.value));
 volume.addEventListener("input", setGain);
 monitor.addEventListener("click", () => {
@@ -225,5 +224,37 @@ for (const button of document.querySelectorAll("[data-key]")) {
     if (event.detail === 0 && !held) { send(true); send(false); }
   });
 }
-for (const button of document.querySelectorAll("[data-step]"))
-  button.addEventListener("click", () => node?.port.postMessage({steps: Number(button.dataset.step)}));
+
+let turnPointer, turnY, turnAngle = 0;
+function turnPara(steps) {
+  if (!steps || controls.disabled) return;
+  turnAngle = (turnAngle + steps * 15) % 360;
+  para.style.setProperty("--angle", `${turnAngle}deg`);
+  node?.port.postMessage({steps});
+}
+para.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || turnPointer !== undefined) return;
+  turnPointer = event.pointerId;
+  turnY = event.clientY;
+  para.setPointerCapture(turnPointer);
+});
+para.addEventListener("pointermove", event => {
+  if (event.pointerId !== turnPointer) return;
+  const steps = Math.trunc((turnY - event.clientY) / 8);
+  turnY -= steps * 8;
+  turnPara(steps);
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
+  para.addEventListener(name, event => {
+    if (event.pointerId === turnPointer) turnPointer = undefined;
+  });
+para.addEventListener("wheel", event => {
+  if (controls.disabled || event.ctrlKey || !event.deltaY) return;
+  event.preventDefault();
+  turnPara(-Math.sign(event.deltaY));
+}, {passive: false});
+para.addEventListener("keydown", event => {
+  if (!["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].includes(event.key)) return;
+  event.preventDefault();
+  turnPara(event.key === "ArrowUp" || event.key === "ArrowRight" ? 1 : -1);
+});

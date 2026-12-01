@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 const STATUS = 0x60;
 const SOURCE = 0x62;
+const LEVELS = 0x64;
 export const maxPackageBytes = 2 * 1024 * 1024;
 const packageHash = "a1164387d90a067509d79faec5a982bc11386503ba81c885928e56ae83b41162";
+export const latest = {
+  version: "v0.3.0",
+  sha256: "84c6429611637151db066db1fafe4071aaafe7dd1211ecee15ba2eba4be9e2a8",
+  source: "e707235ae138fd79adfd13dd733c0cf674ed46f3ff556bdc310f3960ffd2d1af",
+};
 
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 
@@ -17,7 +23,8 @@ export async function inspectPackage(bytes) {
   if (!/^BlackBox_[0-9]{3}$/.test(product))
     throw new Error("This file has no supported BlackBox package identifier.");
   const sha256 = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-  return {product, sha256, recognized: product === "BlackBox_960" && sha256 === packageHash};
+  return {product, sha256, recognized: product === "BlackBox_960" &&
+    (sha256 === packageHash || sha256 === latest.sha256)};
 }
 
 function pack(bytes) {
@@ -59,7 +66,8 @@ function reply(wire, command) {
 }
 
 async function query(access, input, output, command, timeout) {
-  if (command !== STATUS && command !== SOURCE) throw new Error("Not a read-only request.");
+  if (command !== STATUS && command !== SOURCE && command !== LEVELS)
+    throw new Error("Not a read-only request.");
   return new Promise((resolve, reject) => {
     function done(error, body) {
       clearTimeout(timer);
@@ -106,9 +114,22 @@ export async function identify(access, timeout = 1500) {
       throw new Error("Unsupported Disposition diagnostic version.");
     const source = await query(access, input, output, SOURCE, timeout);
     if (!source.some(Boolean)) throw new Error("Missing firmware fingerprint.");
+    const levels = new DataView((await query(access, input, output, LEVELS, timeout)).buffer);
     return {mode: version === 1 ? "passthrough" : "granular", source: hex(source),
-      fault: data.getUint32(4, true), flashSupported: data.getUint32(28, true) === 1};
+      fault: data.getUint32(4, true), lateBlocks: data.getUint32(12, true),
+      lcdTimeouts: data.getUint32(20, true), flashSupported: data.getUint32(28, true) === 1,
+      master: levels.getUint32(24, true)};
   } finally {
     await Promise.allSettled([input.close(), output.close()]);
   }
+}
+
+export function readiness(device) {
+  if (device.source === latest.source && device.mode === "granular")
+    return "This pedal is already running the checked release.";
+  if (!device.flashSupported) return "Stopped: the pedal did not report a supported flash ID.";
+  if (device.fault || device.lateBlocks || device.lcdTimeouts)
+    return "Stopped: the pedal reported a runtime fault, late audio, or LCD timeouts.";
+  if (device.master > 32) return "Turn MASTER fully down and run the check again.";
+  return "Read-only checks passed. The surveyed board, backup and browser write path still need separate verification.";
 }
