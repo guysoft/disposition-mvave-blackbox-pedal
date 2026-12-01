@@ -1,5 +1,15 @@
 # Progress
 
+## Browser deploy — 2026-12-01
+
+- The three fixes above are live on <https://disposition.kitch.win/>: deploy.sh
+  rebuilt the Wasm pedal from this source, ran the full host suite, published
+  to golem5 and verified every live file byte-identical to the build. The
+  previous bundle is backed up on golem5 under
+  `browser-release.n1MFWV/previous`. The installer page and pedal firmware
+  were not touched; no device operation was performed. Awaiting user testing
+  in the browser; analog and hardware behavior remain unverified.
+
 ## Slice seams in Stretch and Env — fixed
 
 - Every slice period faded both slice edges to silence, even when the next
