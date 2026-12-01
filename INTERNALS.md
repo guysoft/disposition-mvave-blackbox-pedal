@@ -11,7 +11,7 @@ sequencer, Android emulator, BLE stack or settings persistence are included.
 Startup holds CPU2, establishes SRAM/load sections and vectors, starts USB
 before LCD/audio, reads MASTER and flash ID, then starts TIMER5/ALNK.
 
-`firmware/dsp/realtime.c` owns 197,284 bytes on the host: capture, fixed grain
+`firmware/dsp/realtime.c` owns 197,384 bytes on the host: capture, fixed grain
 slots, delay/comb memory, incremental peaks and state. Codec-rate conversion and
 24-bit-safe gain live in the same tested portable module. Target `.pool` includes
 this engine and a 115,200-byte LCD framebuffer. General SRAM/pool budgets remain
@@ -60,6 +60,13 @@ before codec interpolation and MASTER. Wet off and bypass record dry.
 The held loop can feed Wet through the route selector, but only Listening
 prints effects; Tape overdub uses clean input. Grain birth spacing and new
 grain lengths use the current tick rate. Neither path adds a sample allocation.
+
+Slice playback plans its next window move one sample early: the final
+interpolation of a period aims straight through the capture when the window
+advances and back at its own start when the slice repeats, so holds,
+advances and Env chops are seamless without any edge fade. Real Stretch jumps
+crossfade the would-be continuation into the new position over up to 48
+samples; the engine latches the jump flag at each boundary.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

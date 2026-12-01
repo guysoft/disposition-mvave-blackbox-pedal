@@ -764,6 +764,45 @@ static void test_reverb_morph(void)
     puts("Reverb: sparse taps, delayed bloom, dense tail, decay and live sweeps PASS");
 }
 
+static void test_slice_seams(void)
+{
+    /* A held constant loop must play without amplitude holes: repeats,
+     * contiguous window moves and stretched jumps all stay near the level. */
+    dr_init(&engine);
+    dr_params p = engine.params;
+    p.shared_clock = 1;
+    p.loop_mode = DR_LOOP_TAPE;
+    p.wet_mode = DR_WET_REVERB;
+    p.mix = 16384;
+    p.wet_off = 1;
+    dr_configure(&engine, p);
+    dr_audio path = {0};
+    for (uint32_t i = 0; i < DR_CODEC_RATE; i++)
+        dr_audio_sample(&path, &engine, 4096 * 256, 32768, 1);
+    p.frozen = 1;
+    p.slice_length = 25;
+    static const struct { uint8_t mode; int8_t modify; uint8_t jump; } cases[] = {
+        {DR_LOOP_STRETCH, 16, 0}, {DR_LOOP_STRETCH, 0, 0}, {DR_LOOP_STRETCH, 1, 1},
+        {DR_LOOP_STRETCH, -16, 1}, {DR_LOOP_ENV, 16, 0},
+    };
+    for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+        p.loop_mode = cases[k].mode;
+        p.loop_modify = cases[k].modify;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < 600; i++) /* level, route and wet ramps */
+            dr_audio_sample(&path, &engine, 0, 32768, 1);
+        int32_t low = 4096, high = 4096;
+        for (uint32_t i = 0; i < DR_CODEC_RATE; i++) {
+            int32_t out = dr_audio_sample(&path, &engine, 0, 32768, 1) / 256;
+            if (out < low) low = out;
+            if (out > high) high = out;
+        }
+        assert(low > 3000 && high < 5200);
+        assert(engine.slice_jump == cases[k].jump);
+    }
+    puts("Slice seams: repeats, window moves and jumps stay level, jump latched PASS");
+}
+
 static void test_reverb_level(void)
 {
     /* The wash must keep usable loudness when it replaces the dry signal:
@@ -816,6 +855,7 @@ int main(void)
     test_listening_prints_wet();
     test_reverb_unity_mix();
     test_slice_modes();
+    test_slice_seams();
     test_soft_stretch();
     test_tape_overdub();
     assert(dr_rj24(0x00800000u) == -8388608);

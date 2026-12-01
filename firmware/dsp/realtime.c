@@ -22,6 +22,7 @@ int32_t dr_rj24(uint32_t word)
 #define DR_WET_RAMP 128u
 #define DR_TAP_FADE (DR_RATE * 20u / 1000u)
 #define DR_SLIP_FADE 48u
+#define DR_SLICE_FADE 48u
 const uint16_t dr_tape_rates[DR_TAPE_CLOCKS] = {
     1000, 1500, 2000, 3000, 4000, 6000, 8000, 12000, 16000, 24000, 32000,
 };
@@ -129,7 +130,9 @@ void dr_configure(dr_engine *engine, dr_params p)
     if ((!engine->params.frozen && p.frozen) || engine->params.loop_mode != p.loop_mode || stretch_changed) {
         engine->slice_start = engine->tape_phase / DR_CODEC_RATE;
         engine->slice_phase = engine->env_envelope = 0;
-        engine->slice_scan = 0;
+        engine->slice_scan = engine->slice_plan = 0;
+        engine->slice_prev = engine->slice_start;
+        engine->slice_jump = 0;
         engine->soft_hop = 0;
     }
     dr_tape_configure(engine, &p);
@@ -641,6 +644,20 @@ static int32_t dr_soft_stretch(dr_engine *e, uint32_t oldest)
     return out;
 }
 
+/* The move the slice window makes at its next boundary: Stretch scans by the
+ * MODIFY fraction of a window, Env either holds the slice or advances one. */
+static int32_t dr_slice_step(dr_engine *e, uint32_t size)
+{
+    if (e->params.loop_mode == DR_LOOP_STRETCH) {
+        e->slice_scan += (int32_t)size * e->params.loop_modify;
+        int32_t step = e->slice_scan / 16;
+        e->slice_scan %= 16;
+        return step;
+    }
+    uint32_t threshold = (uint32_t)(17 - e->params.loop_modify) * 480u;
+    return e->env_envelope < threshold ? (int32_t)size : 0;
+}
+
 static int32_t dr_tape_play(dr_engine *e, int32_t input)
 {
     if (!e->tape_span) return 0;
@@ -660,12 +677,26 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
         uint32_t index = e->slice_phase / DR_CODEC_RATE % size;
         uint32_t start = e->slice_start % e->valid;
         uint32_t frac = e->slice_phase % DR_CODEC_RATE;
+        /* Plan the next move one sample early so the final interpolation of a
+         * period can aim where playback really continues: straight through
+         * the capture when the window moves on, back to its own start when
+         * the slice repeats. */
+        if (index + 1u == size) e->slice_plan = dr_slice_step(e, size);
+        uint32_t after = index + 1u == size && e->slice_plan == 0 ? 0u : index + 1u;
         int32_t a = e->memory[(oldest + (start + index) % e->valid) & DR_MASK];
-        int32_t b = e->memory[(oldest + (start + (index + 1u) % size) % e->valid) & DR_MASK];
+        int32_t b = e->memory[(oldest + (start + after) % e->valid) & DR_MASK];
         int32_t value = a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
-        /* A short edge fade suppresses slice jumps without moving the write head. */
-        uint32_t edge = index < size / 2u ? index : size - 1u - index;
-        if (size >= 64u && edge < 16u) value = value * (int32_t)edge / 16;
+        /* A real jump crossfades the continuation that would have played into
+         * the new position; no slice edge ever fades to silence. */
+        uint32_t fade = size / 4u;
+        if (fade > DR_SLICE_FADE) fade = DR_SLICE_FADE;
+        if (e->slice_jump && fade > 3u && index < fade) {
+            uint32_t held = (e->slice_prev + size + index) % e->valid;
+            int32_t c = e->memory[(oldest + held) & DR_MASK];
+            int32_t d = e->memory[(oldest + (held + 1u) % e->valid) & DR_MASK];
+            int32_t keep = c + (d - c) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
+            value += (keep - value) * (int32_t)(fade - index) / (int32_t)fade;
+        }
         e->slice_phase = e->slice_phase % span + dr_tape_rates[e->params.tape_clock];
         if (e->params.loop_mode == DR_LOOP_ENV) {
             uint32_t magnitude = (uint32_t)(input < 0 ? -input : input) / 256u;
@@ -674,15 +705,9 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
         }
         if (e->slice_phase >= span) {
             e->slice_phase %= span;
-            int32_t step = 0;
-            if (e->params.loop_mode == DR_LOOP_STRETCH) {
-                e->slice_scan += (int32_t)size * e->params.loop_modify;
-                step = e->slice_scan / 16;
-                e->slice_scan %= 16;
-            } else {
-                uint32_t threshold = (uint32_t)(17 - e->params.loop_modify) * 480u;
-                if (e->env_envelope < threshold) step = (int32_t)size;
-            }
+            int32_t step = e->slice_plan;
+            e->slice_prev = start;
+            e->slice_jump = (uint8_t)(step != 0 && step != (int32_t)size);
             e->slice_start = (uint32_t)(((int32_t)(start + e->valid) + step) % (int32_t)e->valid);
             e->loop_cycles++;
         }

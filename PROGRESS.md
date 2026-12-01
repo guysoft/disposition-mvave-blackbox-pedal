@@ -1,5 +1,26 @@
 # Progress
 
+## Slice seams in Stretch and Env — fixed
+
+- Every slice period faded both slice edges to silence, even when the next
+  window continued exactly where the last one ended or repeated the same
+  slice. On a 250 ms slice that punched the output to zero about four times a
+  second: the Stretch "no effect" and frozen-slice positions and every Env
+  chop all stuttered; only Soft stretch was clean.
+- The window's next move is now planned one sample early, so the final
+  interpolation of a period aims where playback really continues: straight
+  through the capture when the window advances (seamless at MODIFY maximum
+  and on Env advances), back at the slice start when it repeats (seamless
+  frozen slices). Real jumps — the stretched positions between — crossfade
+  the continuation that would have played into the new position over up to
+  48 samples instead of fading to silence.
+- Measured on a held constant loop with 250 ms slices: zero deep amplitude
+  dips across MODIFY +16, 0, +1, -16 and Env, where the previous build showed
+  nine. The engine latches the jump flag per boundary; new `test_slice_seams`
+  pins the level band and the flag, and the previous fade fails it. Full host
+  suite and ASan/UBSan pass. Offline measurement only; not flashed, no
+  hardware operation.
+
 ## Routed loops are fully wet in Reverb — fixed
 
 - Reverb kept an unprocessed copy of a loop routed through it (at 77% with the
