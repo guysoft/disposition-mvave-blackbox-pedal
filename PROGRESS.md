@@ -28,13 +28,18 @@
   render floor in that window. WAV pairs are in `artifacts/reverb-decay-ab/`.
 - The broadband decay regression fails against the previous DSP and passes
   with this change. Host/browser tests and the offline V17 granular build
-  pass. The browser site was not updated.
-- Installed on the surveyed V17 in one supervised update. Both transfer
+  pass. Installed on the surveyed V17 in one supervised update. Both transfer
   phases completed and readback matched source `4c3ab4a0f5ad171a…`. The
   startup check passed with no faults, late blocks, or LCD timeouts; max
   audio block was 892 µs with MASTER down. Analog listening and worst-case
   DSP timing are still unverified. Evidence:
   `artifacts/runs/reverb-decay-install-20261202-175631-1648616/`.
+- Browser deploy — 2026-12-03: the decay calibration and the new Capture
+  WET/DRY choice are live on <https://disposition.kitch.win/>. deploy.sh ran
+  the full host suite, published to golem5 and verified every live file
+  byte-identical to the build; the previous bundle is backed up on golem5
+  under `browser-release.QxXEJJ/previous`. No device operation was performed
+  by the deploy.
 
 ## Browser audition sources
 
