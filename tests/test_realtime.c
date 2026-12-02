@@ -629,6 +629,35 @@ static void test_listening_prints_wet(void)
     }
 }
 
+static void test_capture_choice(void)
+{
+    /* DRY capture records exactly what Wet off records, while the default
+     * still prints the tail into the loop. */
+    static int16_t reference[DR_CAPACITY];
+    for (unsigned k = 0; k < 3; k++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_REVERB;
+        p.mix = 16384;
+        p.reverb = 24576;
+        p.wet_off = k == 0;
+        p.dry_capture = k == 2;
+        dr_configure(&engine, p);
+        /* MASTER muted: the printed tail must still reach the capture ring. */
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++)
+            dr_audio_sample(&path, &engine, i < 1000 ? 8192 * 256 : 0, 0, 1);
+        assert(engine.valid > 800);
+        if (k == 0) memcpy(reference, engine.memory, engine.valid * sizeof(reference[0]));
+        if (k == 1)
+            assert(memcmp(engine.memory, reference, engine.valid * sizeof(reference[0])));
+        if (k == 2)
+            assert(!memcmp(engine.memory, reference, engine.valid * sizeof(reference[0])));
+    }
+}
+
 static void test_reverb_unity_mix(void)
 {
     static const int32_t mix[] = {0, 8192, 16384, 32767};
@@ -903,6 +932,7 @@ int main(void)
     test_reverb_morph();
     test_reverb_level();
     test_listening_prints_wet();
+    test_capture_choice();
     test_reverb_unity_mix();
     test_slice_modes();
     test_slice_seams();

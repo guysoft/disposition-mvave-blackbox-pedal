@@ -305,7 +305,9 @@ clean. Both and Loop replace the direct Tape return for every wet mode,
 including Reverb.
 Turning wet off brings back direct Tape without releasing the capture.
 While listening in Tape, Stretch, or Env, the capture records the live dry/wet
-blend before MASTER, regardless of the selected route. Turn Wet off for a dry
-capture. To catch a held loop's reverb trails, route it through Reverb, release
+blend before MASTER, regardless of the selected route. Turn Wet off for a
+dry capture, or set **Switches → Capture** to DRY to keep recording the
+clean input while still hearing the effects. To catch a held loop's reverb
+trails, route it through Reverb, release
 Capture, then engage it again. Tape overdubs still record only clean input.
 Routing is unavailable in Grains and Legacy.

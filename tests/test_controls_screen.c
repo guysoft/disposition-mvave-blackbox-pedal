@@ -347,6 +347,18 @@ int main(void)
     stretch.passthrough = 1;
     press(&stretch, DC_PUSH);
     assert(!stretch.params.soft_stretch);
+    dc_state capture;
+    dc_init(&capture, engine.params);
+    capture.view = DC_SWITCHES_VIEW;
+    dc_tick(&capture, 0, DC_CAPTURE_ROW);
+    assert(capture.switch_row == DC_CAPTURE_ROW);
+    press(&capture, DC_PUSH);
+    assert(capture.params.dry_capture);
+    press(&capture, DC_PUSH);
+    assert(!capture.params.dry_capture);
+    capture.passthrough = 1;
+    press(&capture, DC_PUSH);
+    assert(!capture.params.dry_capture);
     dc_state state;
     dc_init(&state, engine.params);
     press(&state, DC_RIGHT);

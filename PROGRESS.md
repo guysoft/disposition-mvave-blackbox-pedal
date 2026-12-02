@@ -1,5 +1,21 @@
 # Progress
 
+## Capture WET / DRY choice
+
+- Diagnosis: the airy background wash reported on held plucked loops was the
+  loop's own recording, not the reverb DSP. Listening prints the wet tail
+  into every new capture, and with MIX cranked the printed dry gain falls to
+  zero, so the loop degrades into pure reverb wash and re-feeds it on every
+  pass. Component isolation on the reverb (shift, tap warp, tank modulation
+  off) changed the between-notes bed by under 0.5 dB; the bed persisted.
+- New **Switches → Capture** row: WET keeps the trail-printing behavior;
+  DRY records the clean input at the recording tick while the monitored
+  output keeps the effects. Default remains WET. The row press-toggles like
+  Stretch Sound; passthrough stays read-only.
+- `test_capture_choice` pins DRY recording exactly matching a Wet-off
+  capture and the default still printing the tail; the controls test pins
+  the row toggle. Full host/browser tests pass.
+
 ## Browser audition sources
 
 - The web app adds three synthetic inputs: the arpeggiated voicing from the

@@ -355,6 +355,7 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         {"LOOP MODE", "ENV / STRETCH / TAPE", "SHARED CLOCK KEEPS CAPTURE"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
         {"STRETCH SOUND", "SLICE / SOFT", "PRESS PARA TO TOGGLE"},
+        {"CAPTURE", "WET / DRY", "DRY RECORDS THE CLEAN INPUT"},
     };
     for (uint32_t i = 0; i < DC_SWITCH_ROWS; i++) {
         int y = 29 + (int)i * 30;
@@ -374,6 +375,7 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
                 pv_loop_names[panel->params.loop_mode < DR_LOOP_MODES ? panel->params.loop_mode : 0] :
                 route ? pv_route_names[panel->params.routing] :
                 stretch ? (panel->params.soft_stretch ? "SOFT" : "SLICE") :
+                i == DC_CAPTURE_ROW ? (panel->params.dry_capture ? "DRY" : "WET") :
                 i == 3 ? "LIVE" : "UNAVAILABLE", 1, wet || loop || route || stretch || i == 3 ? col_mint : col_amb);
         if (i == selected) pv_text(pixels, 8, 184,
                 i == DC_STRETCH_ROW && !stretch ? "UNAVAILABLE" :
@@ -425,6 +427,7 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         int dips = panel->view == DC_DIPS_VIEW;
         int editable = !dips && !passthrough && (panel->switch_row == DC_WET_ROW ||
                        (panel->switch_row == DC_STRETCH_ROW && panel->params.shared_clock) ||
+                       panel->switch_row == DC_CAPTURE_ROW ||
                        (panel->switch_row == DC_ROUTE_ROW && panel->params.shared_clock &&
                         panel->params.loop_mode != DR_LOOP_GRAINS) ||
                        (panel->switch_row == DC_LOOP_ROW &&
@@ -438,7 +441,9 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         else pv_switches(pixels, panel, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);
         if (!dips) pv_text(pixels, 8, 206, picker ? "PARA TURN CHOOSE / PRESS APPLY" :
-                editable && panel->switch_row == DC_STRETCH_ROW ? "PARA TURN MOVE / PRESS TOGGLE" :
+                editable && (panel->switch_row == DC_STRETCH_ROW ||
+                             panel->switch_row == DC_CAPTURE_ROW) ?
+                "PARA TURN MOVE / PRESS TOGGLE" :
                 editable ?
                 "PARA TURN MOVE / PRESS SELECT" : "PARA TURN MOVE / READ ONLY", 1, col_dim);
         pv_text(pixels, 8, 222, picker ? "HOME CANCEL" :
