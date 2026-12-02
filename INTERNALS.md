@@ -130,7 +130,11 @@ it using a second Wasm instance so canvas work cannot block audio.
 before resampling and tests both 44.1 kHz and 48 kHz worklet paths.
 ## Reverb
 
-TIME scales the fractional tap and tank lengths and sets tank feedback.
+TIME scales the fractional tap and tank lengths. An interpolated Q14 table
+sets each tank line's feedback from its nominal length and a target RT60 at
+16 kHz. The target is a design curve, not a measured decay time: damping,
+modulation, and the shifted branch change the actual decay. CLOCK still
+scales the whole response in real time.
 MODIFY blurs the weighted taps with small delay modulation, raises the
 short reflections, and brings up an eight-line Hadamard tank fed partly
 by the same taps. At the top of the control, one feedback line mixes in

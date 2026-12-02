@@ -16,6 +16,26 @@
   capture and the default still printing the tail; the controls test pins
   the row toggle. Full host/browser tests pass.
 
+## Reverb TIME decay calibration
+
+- TIME still changes size and decay together, but each tank delay now has
+  length-compensated feedback. The low and middle settings recirculate less
+  energy; maximum TIME still has a long tail. MODIFY and routing are unchanged.
+- In matched-active-RMS synthetic A/B renders of sparse, sustained and dense
+  sources, direct and routed from a dry held Tape loop, the second second
+  after excitation ended was about 19–40 dB quieter at 75% TIME and 3–4 dB
+  quieter at maximum. At 30%, the sustained and dense tails fell to the
+  render floor in that window. WAV pairs are in `artifacts/reverb-decay-ab/`.
+- The broadband decay regression fails against the previous DSP and passes
+  with this change. Host/browser tests and the offline V17 granular build
+  pass. The browser site was not updated.
+- Installed on the surveyed V17 in one supervised update. Both transfer
+  phases completed and readback matched source `4c3ab4a0f5ad171a…`. The
+  startup check passed with no faults, late blocks, or LCD timeouts; max
+  audio block was 892 µs with MASTER down. Analog listening and worst-case
+  DSP timing are still unverified. Evidence:
+  `artifacts/runs/reverb-decay-install-20261202-175631-1648616/`.
+
 ## Browser audition sources
 
 - The web app adds three synthetic inputs: the arpeggiated voicing from the

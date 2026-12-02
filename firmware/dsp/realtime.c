@@ -283,6 +283,22 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
     static const uint8_t tap_rates[] = {2, 5, 3, 7};
     static const uint16_t diffusion[] = {53, 127, 241, 397};
     static const uint16_t tank[] = {397, 491, 569, 661, 773, 853, 937, 1009};
+    /* Q14, one row per eighth of TIME. For each nominal scaled tank
+     * length L, gain = 10^(-3 * L / (16000 * RT60)).
+     * RT60 targets (seconds): .42, .53, .68, .88, 1.2, 1.75, 2.5, 4.3, 10.5.
+     * Damping and modulation further shape the actual decay. CLOCK still
+     * scales the whole response because the gains live in the tick domain. */
+    static const uint16_t decay[][8] = {
+        {12064, 11221, 10566, 9842, 9028, 8488, 7956, 7526},
+        {12346, 11546, 10922, 10228, 9444, 8920, 8402, 7981},
+        {12734, 11996, 11416, 10769, 10029, 9533, 9038, 8634},
+        {13160, 12495, 11968, 11376, 10694, 10232, 9768, 9388},
+        {13705, 13138, 12685, 12171, 11573, 11164, 10750, 10408},
+        {14320, 13870, 13508, 13093, 12605, 12267, 11923, 11635},
+        {14783, 14427, 14139, 13806, 13411, 13136, 12853, 12616},
+        {15299, 15053, 14852, 14618, 14338, 14141, 13938, 13766},
+        {15874, 15756, 15658, 15544, 15405, 15308, 15206, 15119},
+    };
     static const uint16_t pickup[] = {109, 179, 233, 311, 151, 283, 379, 463};
     static const uint8_t steps[] = {2, 5, 3, 7, 4, 8, 5, 11};
     uint32_t age = e->reverb_age++;
@@ -291,13 +307,15 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
     e->reverb_smear += ((int32_t)((uint32_t)e->params.reverb * 256u) - (int32_t)e->reverb_smear) / 128;
     int32_t smear = (int32_t)((e->reverb_smear + 128u) >> 8);
     uint32_t size = 49152u + e->reverb_time / 96u; /* 0.75–1.75, Q16 */
-    int32_t feedback = 13926 + (int32_t)(e->reverb_time / 3300u); /* Q14 */
     /* Extra space only in the last quarter of TIME; stay inside both rings. */
     if (e->reverb_time > 18432u * 256u) {
         uint32_t extra = e->reverb_time - 18432u * 256u;
         size += extra / 128u; /* up to 1.9375x */
-        feedback += (int32_t)(extra / 32768u);
     }
+    uint32_t decay_position = e->reverb_time >> 8;
+    uint32_t row = decay_position / 3072u;
+    if (row > 7u) row = 7u;
+    int32_t fraction = (int32_t)(decay_position - row * 3072u);
     /* The repeat cluster: four weighted taps, each warped by its own slow LFO
      * as the smearing opens. The repeats blur but stay audible under the wash. */
     int32_t early = 0;
@@ -369,6 +387,8 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
             }
         }
         int32_t feed = inject[(k >> 1) & 1u];
+        int32_t feedback = decay[row][k] +
+            (decay[row + 1u][k] - decay[row][k]) * fraction / 3072;
         line[age & 2047u] = dr_sat((k & 1u ? -feed : feed) + normalized * feedback / 16384);
     }
     /* Keep the repeats audible while bringing up the diffused return. */

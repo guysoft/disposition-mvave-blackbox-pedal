@@ -885,6 +885,39 @@ static void test_reverb_level(void)
     puts("Reverb level: taps and wash keep the return within a loudness band, bounded PASS");
 }
 
+static void test_reverb_decay_curve(void)
+{
+    /* The lower third should clear quickly without flattening out the
+     * long end. Measure after a short, broadband input has stopped. */
+    static const int32_t times[] = {7373, 18432, 24576};
+    uint64_t first[3] = {0}, second[3] = {0};
+    for (unsigned k = 0; k < 3; k++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = 1;
+        p.loop_mode = DR_LOOP_TAPE;
+        p.wet_mode = DR_WET_REVERB;
+        p.mix = 32767;
+        p.delay = times[k];
+        p.reverb = 24576;
+        dr_configure(&engine, p);
+        uint32_t rng = 42;
+        for (unsigned i = 0; i < 2u * DR_CODEC_RATE; i++) {
+            rng = rng * 1664525u + 1013904223u;
+            int32_t input = i < DR_CODEC_RATE / 8u ? ((int32_t)(rng >> 20) - 2048) * 1024 : 0;
+            int32_t out = dr_audio_sample(&path, &engine, input, 32768, 1) / 256;
+            if (i < DR_CODEC_RATE) first[k] += (uint64_t)(out * out);
+            else second[k] += (uint64_t)(out * out);
+        }
+        assert(first[k] > 1000000u);
+    }
+    assert(second[0] < first[0] / 1000000u); /* At least 60 dB down. */
+    assert(second[1] * 1000u < first[1]);
+    assert(second[0] < second[1] && second[1] < second[2]);
+    assert(second[2] * 200u > first[2]); /* Max retains an audible tail. */
+}
+
 static void test_reverb_shift(void)
 {
     /* At 16 kHz, check the wanted sideband, its image and the original tone.
@@ -928,6 +961,7 @@ static void test_reverb_shift(void)
 
 int main(void)
 {
+    test_reverb_decay_curve();
     test_reverb_shift();
     test_reverb_morph();
     test_reverb_level();
