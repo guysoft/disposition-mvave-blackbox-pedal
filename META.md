@@ -17,3 +17,7 @@
   presence/MASTER-down/power/editor/phone confirmation. Scope is one passthrough
   pilot, not granular, automatic iteration, recovery or restoration.
 - Keep platform reuse and hardware evidence distinct from new DSP evidence.
+- Do not add pedal controls or menu options that do not exist on the reference
+  pedal without explicit user approval first. Verify every new control against
+  the reference manual before implementing, and cite the manual page that
+  matches an approved one.
