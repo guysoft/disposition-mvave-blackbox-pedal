@@ -274,6 +274,11 @@ subsequent installation.
 
 On the surveyed V17 already running Disposition, use `./flash.sh --check`
 for read-only preflight and `./flash.sh` for a supervised granular update.
+Use `./build_and_flash.sh` to build the current granular package first, then
+run the same supervised update. It defaults to the pinned toolchain and V17
+donor in the sibling `mvave` checkout; set `TOOLCHAIN` and `STOCK` to override.
+Use `--build-only` for offline validation or `--check` to also run read-only
+pedal preflight. Flashing still requires interactive confirmation.
 The default package must already be built for the current sources. Pass
 an explicit `.fwsc` path to select another validated granular build; keep
 its build directory and manifest intact. The script displays both source
@@ -305,9 +310,7 @@ clean. Both and Loop replace the direct Tape return for every wet mode,
 including Reverb.
 Turning wet off brings back direct Tape without releasing the capture.
 While listening in Tape, Stretch, or Env, the capture records the live dry/wet
-blend before MASTER, regardless of the selected route. Turn Wet off for a
-dry capture, or set **Switches → Capture** to DRY to keep recording the
-clean input while still hearing the effects. To catch a held loop's reverb
-trails, route it through Reverb, release
+blend before MASTER, regardless of the selected route. Turn Wet off for a dry
+capture. To catch a held loop's reverb trails, route it through Reverb, release
 Capture, then engage it again. Tape overdubs still record only clean input.
 Routing is unavailable in Grains and Legacy.

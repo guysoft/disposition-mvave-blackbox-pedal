@@ -171,8 +171,6 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                 s->loop_picker = 1;
             } else if (*row == DC_STRETCH_ROW && !s->passthrough && s->params.shared_clock) {
                 s->params.soft_stretch ^= 1u;
-            } else if (*row == DC_CAPTURE_ROW && !s->passthrough) {
-                s->params.dry_capture ^= 1u;
             }
             return 1;
         }

@@ -56,8 +56,7 @@ the incompatible history. In Shared, a live rate edit also invalidates the
 capture and resets the input accumulator, without clearing wet history.
 The shared Grains capture is dry; live grains run before the wet mix. Shared
 Tape, Stretch and Env capture the live dry/wet blend at the recording tick,
-before codec interpolation and MASTER. Wet off, bypass and the Switches-page
-DRY capture choice record clean input instead.
+before codec interpolation and MASTER. Wet off and bypass record dry.
 The held loop can feed Wet through the route selector, but only Listening
 prints effects; Tape overdub uses clean input. Grain birth spacing and new
 grain lengths use the current tick rate. Neither path adds a sample allocation.

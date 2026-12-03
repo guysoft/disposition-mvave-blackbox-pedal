@@ -40,7 +40,6 @@ typedef struct {
     int8_t loop_modify;
     uint8_t overdub;
     uint8_t soft_stretch;
-    uint8_t dry_capture; /* 0 prints the wet tail into new loops while listening. */
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;

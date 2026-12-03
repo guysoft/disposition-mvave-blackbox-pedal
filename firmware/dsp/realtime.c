@@ -516,8 +516,7 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int tape = engine->params.loop_mode == DR_LOOP_TAPE;
     if ((shared || !tape) && !engine->params.frozen) {
         int16_t captured = input;
-        if (!shared && separate_wet && !engine->params.bypass && !engine->params.wet_off &&
-            !engine->params.dry_capture)
+        if (!shared && separate_wet && !engine->params.bypass && !engine->params.wet_off)
             captured = dr_sat(mode == DR_WET_REVERB ? dry / 32768 + live_wet * wet_gain / 32768 :
                               (dry + live_wet * mix) / 32768);
         dr_capture(engine, captured);
@@ -816,12 +815,10 @@ static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry,
                   dr_space(e, feed) - feed;
     e->wet_level = dr_ramp(e->wet_level, e->params.wet_off ? 0 : DR_WET_RAMP);
     int16_t tail = dr_sat(wet * e->wet_level / (int32_t)DR_WET_RAMP);
-    /* Only Listening prints effects, unless the capture choice says dry.
-     * Overdub takes clean input in dr_tape_play. */
+    /* Only Listening prints effects. Overdub takes clean input in dr_tape_play. */
     if (!e->params.frozen) {
         int16_t recorded = dry;
-        if (!e->params.bypass && !e->params.wet_off && !e->params.dry_capture &&
-            e->params.mix) {
+        if (!e->params.bypass && !e->params.wet_off && e->params.mix) {
             int32_t mix = e->params.mix;
             int32_t wet_gain = e->params.wet_mode == DR_WET_REVERB ? dr_reverb_wet_gain(mix) : mix;
             recorded = dr_sat(dry * dr_routed_dry_gain(e, a) / 32768 + tail * wet_gain / 32768);

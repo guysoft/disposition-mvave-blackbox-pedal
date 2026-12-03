@@ -1,5 +1,18 @@
 # Progress
 
+## Capture row removed — manual conformance
+
+- The CAPTURE WET/DRY Switches row added earlier does not exist on the
+  reference pedal: the looper always records wet effects while listening,
+  and the reference's only dry-capture method is engaging the wet bypass.
+  A new META rule now requires manual-verified approval for controls the
+  reference does not have, so the row, the dry-capture parameter and their
+  tests are reverted in full.
+- Dry capture keeps working the reference way: tap Wet off before
+  capturing, tap it back on for the held wash. The trail-catcher workflow
+  and the printed-tail tests are unchanged. The prior Capture entry below
+  stays as a record of what briefly shipped.
+
 ## Capture WET / DRY choice
 
 - Diagnosis: the airy background wash reported on held plucked loops was the
