@@ -30,7 +30,7 @@ build/render: tools/render.c firmware/dsp/granular.c firmware/dsp/granular.h | b
 build/test-granular: tests/test_granular.c firmware/dsp/granular.c firmware/dsp/granular.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_granular.c firmware/dsp/granular.c -o $@ $(LDLIBS)
 
-build/test-realtime: tests/test_realtime.c firmware/dsp/realtime.c $(EMU_HEADERS) | build
+build/test-realtime: tests/test_realtime.c firmware/dsp/realtime.c $(EMU_HEADERS) firmware/target/usb_audio.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_realtime.c firmware/dsp/realtime.c -o $@ $(LDLIBS)
 
 build/test-controls-screen: tests/test_controls_screen.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c $(EMU_HEADERS) firmware/boards/blackbox/battery.h | build

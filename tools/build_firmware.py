@@ -183,7 +183,10 @@ def build(toolchain, stock_path, mode):
     run([compiler, *flags, "-c", ROOT / "firmware/target/app.c", "-o", out / "app.o"])
     elf = out / "app.elf"
     run([linker, "-T", ROOT / "firmware/target/app.ld",
-         *[out / f"{name}.o" for name in ("crt0", "fm1_vec", "fm1_isr", "app")], "-o", elf])
+         *[out / f"{name}.o" for name in ("crt0", "fm1_vec", "fm1_isr", "app")],
+         # USB playback's resampler needs the target unsigned-to-float builtin.
+         *([toolchain / "pi32v2/lib/libcompiler-rt.a"] if mode == "granular" else []),
+         "-o", elf])
     symbols = run([common / "objdump", "-t", elf])
     disassembly = run([common / "objdump", "-d", elf])
     ram_disassembly = run([common / "objdump", "-d", "-j", ".ram_text", elf])

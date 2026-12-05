@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "realtime.h"
+#include "../firmware/target/usb_audio.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -7,6 +8,30 @@
 #include <string.h>
 
 static dr_engine engine, same;
+
+static void test_usb_input_to_loop(void)
+{
+    assert(dp_usb_input(456789, 0, 0) == 456789);
+    assert(dp_usb_input(0, 1234, -1234) == 0);
+    assert(dp_usb_input(840000, -400000, 600000) == 940000);
+    assert(dp_usb_input(8388607, 8388607, 8388607) == 8388607);
+    assert(dp_usb_input(-8388608, -8388608, -8388608) == -8388608);
+    dr_init(&engine);
+    dr_audio audio = {0};
+    dr_params p = engine.params;
+    p.shared_clock = p.wet_off = 1;
+    p.loop_mode = DR_LOOP_TAPE;
+    dr_configure(&engine, p);
+    for (uint32_t i = 0; i < DR_CODEC_RATE / 4; i++)
+        dr_audio_frame(&audio, &engine, dp_usb_input(0, 4096 * 256, 2048 * 256), 32768, 1);
+    assert(engine.valid && engine.memory[0] == 3072);
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    dr_frame output = {0};
+    for (uint32_t i = 0; i < 1024; i++)
+        output = dr_audio_frame(&audio, &engine, 0, 32768, 1);
+    assert(output.left > 0 && output.left == output.right);
+}
 
 static void delay_impulse(int32_t time, int32_t feedback, int32_t clock)
 {
@@ -1163,6 +1188,7 @@ static void test_reverb_shift(void)
 
 int main(void)
 {
+    test_usb_input_to_loop();
     test_reverb_decay_curve();
     test_reverb_shift();
     test_reverb_morph();

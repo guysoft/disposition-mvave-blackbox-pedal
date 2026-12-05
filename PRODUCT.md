@@ -15,6 +15,9 @@
 - MISO + SPREAD pan direct Stretch playback in the browser and V17 codec
   stream. Guitar input, recording and Wet returns remain mono. Analog L/R
   output on the pedal still requires a hardware check.
+- V17 granular supports a USB DAW send into the mono DSP and a stereo
+  post-MASTER return. USB enumeration and full-duplex streaming still need
+  a hardware check. The browser uses Web Audio rather than a USB endpoint.
 - No requirement for sample persistence, amp modelling or synth sequencing.
 - Host prototype selectors explain a prerecorded render; live parameter editing
   in that preview is not implemented.

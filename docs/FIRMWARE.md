@@ -245,8 +245,8 @@ python3 tools/pilot.py preflight \
 expected installed synth source. Only set them after actual user confirmation:
 user present, physical MASTER down, amp/headphones safely muted, stable power/
 USB, phone BLE disconnected, editors and other MIDI/flashing tools closed.
-The new application has **no BLE**, USB audio or synth; phone control will not
-continue through this pilot.
+The passthrough pilot has **no BLE**, USB audio or synth; phone control will
+not continue through this pilot.
 
 ```sh
 python3 tools/pilot.py install \
@@ -288,6 +288,22 @@ its build directory and manifest intact. The script displays both source
 fingerprints, requires entering `y` (or `Y`) at the pedal, and uses the same
 backup, identity, and runtime gates as `tools/pilot.py`. It does not
 retry or recover a failed install.
+
+### USB audio (granular build)
+
+Select **Disposition** as the DAW's input and output device. The firmware
+advertises class-compliant 44.1 kHz, 16-bit stereo in both directions, alongside
+USB MIDI. Playback is averaged to mono and added to the guitar input before
+the looper and effects. Start with a quiet DAW send to leave room for guitar.
+The recording stream is the post-MASTER stereo signal, including Stretch
+SPREAD. MASTER at zero records silence.
+
+Turn off input monitoring on the DAW return track if its output would go back
+to Disposition. For the first hardware test, send a short phrase at low level,
+capture it on the pedal, stop the DAW send, and check that the loop continues
+in the recording. Then verify stereo SPREAD and listen for dropouts while
+operating the panel. USB playback/recording has not yet been verified on the
+pedal. Passthrough and the update loader remain MIDI-only.
 
 ### Browser firmware checker (read-only)
 

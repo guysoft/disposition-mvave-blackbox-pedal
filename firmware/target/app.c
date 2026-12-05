@@ -7,6 +7,7 @@
 #define FELUCCA_CDC 0
 #define FELUCCA_UAC DP_GRANULAR
 #define FELUCCA_UAC_48K 0
+#define FELUCCA_UAC_OUT FELUCCA_UAC
 #define FELUCCA_UAC_DEEP 1
 #define FELUCCA_OTA 1
 #define FELUCCA_OTA_DRYRUN 0
@@ -30,6 +31,7 @@
 #define HALF_FRAMES DA_FRAMES
 #define FELUCCA_UAC_RING_ATTR __attribute__((section(".pool")))
 #include "../../vendor/platform/firmware/bsp/chip/usb.c"
+#include "usb_audio.h"
 #include "../dsp/realtime.c"
 #include "../pedal/controls.c"
 #include "../ui/screen.c"
@@ -50,6 +52,9 @@ static dr_engine engine __attribute__((section(".pool")));
 static uint16_t framebuffer[240u * 240u] __attribute__((section(".pool")));
 static int32_t tx[2u * DA_WORDS] __attribute__((aligned(4)));
 static volatile int32_t rx[2u * DA_WORDS] __attribute__((aligned(4)));
+#if FELUCCA_UAC_OUT
+static int32_t usb_input[DA_WORDS];
+#endif
 static ds_view views[2], screen_view;
 static volatile uint32_t published, audio_on, audio_fault, audio_blocks, audio_late, audio_max;
 static volatile uint32_t screen_frozen;
@@ -159,8 +164,24 @@ void fm1_alnk0_irq(void)
 #if FELUCCA_UAC
     uac_render_start();
 #endif
+#if FELUCCA_UAC_OUT
+    int usb_playing = usb.up && usb.config && !usb.suspended && uo.alt;
+    if (usb_playing) {
+        /* The platform resampler adds into a buffer. Give it silence and
+         * use the result before DSP, not as a post-effect monitor mix. */
+        for (uint32_t i = 0; i < DA_WORDS; i++) usb_input[i] = 0;
+        uac_play(usb_input, DA_FRAMES, 4096u);
+    } else {
+        uo.go = 0;
+        uo_r = uo_w;
+    }
+#endif
     for (uint32_t frame = 0; frame < DA_FRAMES; frame++) {
         int32_t raw = dr_rj24((uint32_t)rx[base + frame * 2u]);
+#if FELUCCA_UAC_OUT
+        if (usb_playing)
+            raw = dp_usb_input(raw, usb_input[frame * 2u], usb_input[frame * 2u + 1u]);
+#endif
         uint32_t magnitude = (uint32_t)(raw < 0 ? -raw : raw);
         if (magnitude > input_peak) input_peak = magnitude;
         dr_frame output = dr_audio_frame(&audio_path, &engine, raw, control.gain, DP_GRANULAR);
@@ -375,6 +396,9 @@ static void dp_main(void)
             dp_stop_audio(6);
 #if FELUCCA_UAC
             uac_stream(0);
+#if FELUCCA_UAC_OUT
+            uo_stream(0);
+#endif
             usb_timer_owned = 0; /* OTA service polls only from main. */
 #endif
             lcd_sync();

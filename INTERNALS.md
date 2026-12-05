@@ -85,6 +85,12 @@ on knob edits. Wet returns stay centered: the mono effect can contain both
 instrument and loop tails. If Wet replaces the direct loop, no side signal
 remains. Neither capture nor overdub sees the output panner.
 
+The V17 granular application uses the platform's UAC1 duplex rings. TIMER5
+services USB at 2 kHz; the codec ISR takes a resampled playback block, folds
+it to mono, and adds it to guitar with 24-bit saturation before DSP. It taps
+the final interleaved post-MASTER TX block for USB recording. The OTA path
+masks TIMER5 before handing USB polling back to the main loop.
+
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead
 of trying arbitrary half flips. Render deadline/phase and LCD transfer faults

@@ -1,5 +1,18 @@
 # Progress
 
+## V17 duplex USB audio
+
+- Restored USB recording on granular firmware, now taking the actual
+  stereo output. Added USB playback to the looper/effects input; guitar
+  remains active and the stereo playback signal is averaged to mono.
+- Host tests verify input mixing, clipping, and capture/playback with the
+  USB send removed. Host/browser suite and sanitizers pass. Granular and
+  passthrough packages pass offline loader checks. Linked descriptors
+  contain MIDI and both 44.1 kHz stereo PCM16 audio endpoints only in the
+  granular application.
+- Read-only V17 preflight passed; no USB-audio firmware flashed. Device
+  enumeration, duplex continuity and deadline margin remain unverified.
+
 ## Mono-in/stereo-out Stretch
 
 - The reference manual (p. 44) defines MISO as “Mono In, Stereo Out.”
