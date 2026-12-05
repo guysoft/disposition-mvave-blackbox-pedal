@@ -3,9 +3,11 @@
  * This application has not been hardware-tested. V17 only, no persistence/BLE. */
 #include <stdint.h>
 #include "build_identity.h"
-#define FELUCCA_LOADER 1             /* polled MIDI-only USB, not synth scheduling */
+#define FELUCCA_LOADER 1             /* Polled USB, not synth scheduling. */
 #define FELUCCA_CDC 0
-#define FELUCCA_UAC 0
+#define FELUCCA_UAC DP_GRANULAR
+#define FELUCCA_UAC_48K 0
+#define FELUCCA_UAC_DEEP 1
 #define FELUCCA_OTA 1
 #define FELUCCA_OTA_DRYRUN 0
 #define FELUCCA_OTA_RAMONLY 1
@@ -24,6 +26,9 @@
 #include "../../vendor/platform/firmware/bsp/chip/libc.c"
 #define FELUCCA_USB_MANUFACTURER "Disposition"
 #define FELUCCA_USB_PRODUCT "Disposition"
+#include "../boards/blackbox/audio.h"
+#define HALF_FRAMES DA_FRAMES
+#define FELUCCA_UAC_RING_ATTR __attribute__((section(".pool")))
 #include "../../vendor/platform/firmware/bsp/chip/usb.c"
 #include "../dsp/realtime.c"
 #include "../pedal/controls.c"
@@ -33,7 +38,6 @@
 extern void isr_timer5(void), isr_alnk0(void);
 static const char dp_image_identity[] __attribute__((used)) =
     "Disposition/v17/" DP_MODE_TAG "/" DP_SOURCE_HEX;
-#include "../boards/blackbox/audio.h"
 #include "../boards/blackbox/panel.h"
 #include "fm1_lcd_hw.h"
 static void bb_capture_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
@@ -60,6 +64,9 @@ static dc_state panel;
 static bb_input_t encoder;
 static volatile int32_t encoder_total;
 static uint32_t encoder_taken, flash_supported;
+#if FELUCCA_UAC
+static volatile uint32_t usb_timer_owned;
+#endif
 static struct { uint32_t magic, build, boots, fatal; } retained __attribute__((section(".noinit")));
 
 static uint32_t dp_now_ms(void)
@@ -76,6 +83,9 @@ static void dp_usb_poll(void)
     static uint32_t last, fed;
     uint32_t now = fm1_ticks();
     if (now - fed >= 5000u * FM1_TICKS_PER_US) { fed = now; fm1_wdt_feed(); }
+#if FELUCCA_UAC
+    if (usb_timer_owned) return;
+#endif
     if (now - last >= 500u * FM1_TICKS_PER_US) { last = now; usb_poll(); }
 }
 
@@ -84,6 +94,9 @@ static void dp_stop_audio(uint32_t fault)
     da_stop();
     fm1_irq_mask(FM1_IRQ_ALNK0);
     audio_on = 0;
+#if FELUCCA_UAC
+    uac.go = 0; /* Do not repeat the last sample with the renderer stopped. */
+#endif
     if (fault) audio_fault = fault;
 }
 
@@ -102,6 +115,9 @@ void fm1_timer5_irq(void)
     /* Unsigned cumulative count wraps without overflowing signed C arithmetic. */
     encoder_total = (int32_t)((uint32_t)encoder_total + (uint32_t)step);
     static uint32_t sub;
+#if FELUCCA_UAC
+    if (usb_timer_owned && (sub == 4u || sub == 9u)) usb_poll();
+#endif
     if (++sub == 10u) { sub = 0; fm1_ms++; }
 }
 
@@ -140,6 +156,9 @@ void fm1_alnk0_irq(void)
     }
     da_command control = commands[command_slot];
     dr_configure(&engine, control.params);
+#if FELUCCA_UAC
+    uac_render_start();
+#endif
     for (uint32_t frame = 0; frame < DA_FRAMES; frame++) {
         int32_t raw = dr_rj24((uint32_t)rx[base + frame * 2u]);
         uint32_t magnitude = (uint32_t)(raw < 0 ? -raw : raw);
@@ -156,6 +175,9 @@ void fm1_alnk0_irq(void)
     audio_half ^= 1u;
     audio_blocks++;
     if (!(audio_blocks & 15u)) dp_publish();
+#if FELUCCA_UAC
+    uac_tap(tx + base, DA_FRAMES);
+#endif
     uint32_t elapsed = fm1_ticks() - now;
     uint32_t us = elapsed / FM1_TICKS_PER_US;
     if (us > audio_max) audio_max = us;
@@ -308,7 +330,7 @@ static void dp_main(void)
         panel.selected = DR_DELAY;
     }
     commands[0] = commands[1] = (da_command){.params = engine.params};
-    usb_start(); /* MIDI/update interface before display and codec. */
+    usb_start(); /* USB before display and codec. */
     lcd_init();
     lcd_sync();
     if (DP_GRANULAR) db_led_init();
@@ -316,6 +338,9 @@ static void dp_main(void)
     int32_t master = fm1_adc_read(FM1_ADC_MASTER);
     if (master >= 0) commands[0].gain = commands[1].gain = dr_master_gain((uint32_t)master);
     encoder.enc_prev = (uint8_t)(FM1_PR(FM1_PC, FM1_IN) & 3u);
+#if FELUCCA_UAC
+    usb_timer_owned = 1;
+#endif
     fm1_timer5_start(isr_timer5, 4);
     rx[DA_WORDS - 1u] = rx[2u * DA_WORDS - 1u] = (int32_t)DA_SENTINEL;
     if (!retained.fatal) {
@@ -341,11 +366,18 @@ static void dp_main(void)
         mi_r = mi_w; /* Notes are not pedal parameter commands. */
         dp_diagnostics(ota_service());
         if (usb.uboot_req) {
+            fm1_irq_mask(FM1_IRQ_TIMER5);
             dp_stop_audio(0); lcd_sync(); usb_detach(); fm1_delay_ms(30); fm1_enter_uboot();
         }
         if (usb.ota_req) {
             usb.ota_req = 0;
-            dp_stop_audio(6); fm1_irq_mask(FM1_IRQ_TIMER5); lcd_sync();
+            fm1_irq_mask(FM1_IRQ_TIMER5);
+            dp_stop_audio(6);
+#if FELUCCA_UAC
+            uac_stream(0);
+            usb_timer_owned = 0; /* OTA service polls only from main. */
+#endif
+            lcd_sync();
             if (flash_supported) ota_session();
             /* On a refused/failed update stay USB-responsive and audio-muted.
              * No automatic retry, restart, stock restore or factory write. */
