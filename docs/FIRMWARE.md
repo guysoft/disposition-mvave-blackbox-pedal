@@ -302,8 +302,9 @@ Turn off input monitoring on the DAW return track if its output would go back
 to Disposition. For the first hardware test, send a short phrase at low level,
 capture it on the pedal, stop the DAW send, and check that the loop continues
 in the recording. Then verify stereo SPREAD and listen for dropouts while
-operating the panel. USB playback/recording has not yet been verified on the
-pedal. Passthrough and the update loader remain MIDI-only.
+operating the panel. Linux enumeration and a short muted duplex test passed
+on the pedal; the non-silent signal path still needs checking. Passthrough
+and the update loader remain MIDI-only.
 
 ### Browser firmware checker (read-only)
 

@@ -22,7 +22,7 @@ For stereo Stretch, turn **MISO** and **SPREAD** on under **DIP Switches**. Star
 
 To build and flash the firmware, follow the [installation instructions](docs/FIRMWARE.md). Tested on one M‑VAVE ANN BlackBox V17.
 
-The V17 granular build includes [two-way USB audio](docs/FIRMWARE.md#usb-audio-granular-build): send a DAW track through the pedal and record the stereo return. USB audio has passed offline checks but still needs a hardware test.
+The V17 granular build includes [two-way USB audio](docs/FIRMWARE.md#usb-audio-granular-build): send a DAW track through the pedal and record the stereo return. Both USB streams opened simultaneously on Linux; the non-silent signal path still needs checking.
 
 The [browser firmware checker](https://disposition.kitch.win/installer/) can check your pedal and firmware file. It does not flash yet.
 

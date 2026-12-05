@@ -10,8 +10,11 @@
   passthrough packages pass offline loader checks. Linked descriptors
   contain MIDI and both 44.1 kHz stereo PCM16 audio endpoints only in the
   granular application.
-- Read-only V17 preflight passed; no USB-audio firmware flashed. Device
-  enumeration, duplex continuity and deadline margin remain unverified.
+- Supervised V17 install of build `0a305faf3d42558c` passed. Boot observation
+  reported no faults, late audio blocks or LCD timeouts. Linux enumerated
+  both streams and passed a short simultaneous 44.1 kHz stereo PCM16 test
+  with MASTER down. Non-silent effects, stereo separation and sustained
+  streaming under load still need testing.
 
 ## Mono-in/stereo-out Stretch
 
