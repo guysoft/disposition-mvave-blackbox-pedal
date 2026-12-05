@@ -290,7 +290,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     pv_toggle(pixels, 47, 135, "WET MODE", wet_name, (int)dc_wet_index(wet),
               accents[0], cursor == DC_PANEL_WET);
     uint32_t loop = view->params.loop_mode;
-    pv_toggle(pixels, 193, 135, loop == DR_LOOP_STRETCH && view->params.soft_stretch ? "SOFT STRETCH" : "LOOP MODE",
+    pv_toggle(pixels, 193, 135, "LOOP MODE",
               loop < DR_LOOP_MODES ? pv_loop_names[loop] : "UNKNOWN",
               view->params.shared_clock ? (int)dc_loop_index(loop) : (int)loop,
               accents[2], cursor == DC_PANEL_LOOP);
@@ -354,7 +354,6 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         {"ROUTING", "INPUT / BOTH / LOOP", "REQUIRES A LOOP MODE"},
         {"LOOP MODE", "ENV / STRETCH / TAPE", "SHARED CLOCK KEEPS CAPTURE"},
         {"PRESETS", "LEFT / LIVE / RIGHT", "LIVE ONLY. SLOTS UNAVAILABLE"},
-        {"STRETCH SOUND", "SLICE / SOFT", "PRESS PARA TO TOGGLE"},
     };
     for (uint32_t i = 0; i < DC_SWITCH_ROWS; i++) {
         int y = 29 + (int)i * 30;
@@ -365,7 +364,6 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         pv_text(pixels, 15, y, rows[i].name, 1, i == selected ? col_mint : col_ink);
         int wet = i == DC_WET_ROW && !passthrough;
         int loop = i == DC_LOOP_ROW && !passthrough;
-        int stretch = i == DC_STRETCH_ROW && !passthrough && panel->params.shared_clock;
         int route = i == DC_ROUTE_ROW && !passthrough &&
                     panel->params.shared_clock && panel->params.loop_mode != DR_LOOP_GRAINS;
         pv_text(pixels, 15, y + 13, rows[i].positions, 1, col_dim);
@@ -373,10 +371,8 @@ static void pv_switches(uint16_t *pixels, const dc_state *panel, int passthrough
         pv_text(pixels, i == 3 ? 202 : 160, y, wet ? active : loop ?
                 pv_loop_names[panel->params.loop_mode < DR_LOOP_MODES ? panel->params.loop_mode : 0] :
                 route ? pv_route_names[panel->params.routing] :
-                stretch ? (panel->params.soft_stretch ? "SOFT" : "SLICE") :
-                i == 3 ? "LIVE" : "UNAVAILABLE", 1, wet || loop || route || stretch || i == 3 ? col_mint : col_amb);
+                i == 3 ? "LIVE" : "UNAVAILABLE", 1, wet || loop || route || i == 3 ? col_mint : col_amb);
         if (i == selected) pv_text(pixels, 8, 184,
-                i == DC_STRETCH_ROW && !stretch ? "UNAVAILABLE" :
                 (i == DC_WET_ROW || i == DC_LOOP_ROW) && passthrough ?
                 "UNAVAILABLE IN PASSTHROUGH" : loop && panel->params.frozen && !panel->params.shared_clock ?
                 "RELEASE CAPTURE TO CHANGE" : loop && panel->params.shared_clock ?
@@ -424,7 +420,6 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
     } else if (panel->view == DC_SWITCHES_VIEW || panel->view == DC_DIPS_VIEW) {
         int dips = panel->view == DC_DIPS_VIEW;
         int editable = !dips && !passthrough && (panel->switch_row == DC_WET_ROW ||
-                       (panel->switch_row == DC_STRETCH_ROW && panel->params.shared_clock) ||
                        (panel->switch_row == DC_ROUTE_ROW && panel->params.shared_clock &&
                         panel->params.loop_mode != DR_LOOP_GRAINS) ||
                        (panel->switch_row == DC_LOOP_ROW &&
@@ -438,7 +433,6 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         else pv_switches(pixels, panel, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);
         if (!dips) pv_text(pixels, 8, 206, picker ? "PARA TURN CHOOSE / PRESS APPLY" :
-                editable && panel->switch_row == DC_STRETCH_ROW ? "PARA TURN MOVE / PRESS TOGGLE" :
                 editable ?
                 "PARA TURN MOVE / PRESS SELECT" : "PARA TURN MOVE / READ ONLY", 1, col_dim);
         pv_text(pixels, 8, 222, picker ? "HOME CANCEL" :

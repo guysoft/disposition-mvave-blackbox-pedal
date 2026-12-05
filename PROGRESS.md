@@ -1,5 +1,33 @@
 # Progress
 
+## Stretch scan and overlap audition
+
+- Replaced the old 16× crawl immediately off noon with usable 4×, 2×,
+  and 1.5× stretch bands before unity. These ratios are based on the
+  reference MIDI manual, not a claim about the original pedal's knob curve.
+  No controls added. Noon hold and full-forward normal playback remain.
+- At the same scan speed and LENGTH, interleaving a second grain pair
+  reduced short-timescale level fluctuation by 3–35% across 12 offline
+  cases (two sources, three lengths, two speeds). A four-note fixture
+  remained recognizable in order at 2× and 4×. Level-matched WAVs are in
+  `artifacts/stretch-redo/`; no physical-reference audio comparison yet.
+- The browser release removes Slice/Soft and Capture WET/DRY and adds
+  a short Stretch guide. Deployment passed the host suite and verified
+  the live bundle byte-for-byte. No pedal was flashed.
+
+## One Stretch mode
+
+- The reference manual (pp. 34–35) specifies slice size on LENGTH and
+  progression on MODIFY: freeze the current slice at noon and play without
+  stretching at maximum. We kept the overlapping granular engine as the
+  single Stretch mode and removed the extra Slice/Soft selectors on both
+  panels. Negative MODIFY moves grain starts backward while the grains
+  themselves read forward. This is a behavioral approximation; the
+  reference's internal grain windows and exact knob curve are unverified.
+- Host tests cover the fixed slice at noon, backward anchor movement,
+  forward reads, preservation of the captured PCM, and sample-identical
+  forward Tape playback at maximum, including live LENGTH changes.
+
 ## Capture row removed — manual conformance
 
 - The CAPTURE WET/DRY Switches row added earlier does not exist on the

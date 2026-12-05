@@ -58,15 +58,17 @@ The shared Grains capture is dry; live grains run before the wet mix. Shared
 Tape, Stretch and Env capture the live dry/wet blend at the recording tick,
 before codec interpolation and MASTER. Wet off and bypass record dry.
 The held loop can feed Wet through the route selector, but only Listening
-prints effects; Tape overdub uses clean input. Grain birth spacing and new
+prints effects; Tape overdub use clean input. Grain birth spacing and new
 grain lengths use the current tick rate. Neither path adds a sample allocation.
 
-Slice playback plans its next window move one sample early: the final
-interpolation of a period aims straight through the capture when the window
-advances and back at its own start when the slice repeats, so holds,
-advances and Env chops are seamless without any edge fade. Real Stretch jumps
-crossfade the would-be continuation into the new position over up to 48
-samples; the engine latches the jump flag at each boundary.
+Env plans its next slice move before the final interpolation, aiming either
+through the capture or back to the slice start. Stretch interleaves two
+crossfading pairs of forward read heads. MODIFY selects signed scan rates
+of 1/4, 1/2, 2/3 or unity, without changing the speed within a grain.
+The second pair starts midway between the primary anchors, and ramps out
+at noon and full clockwise. At noon a fixed slice repeats with a short
+crossfade; at maximum the primary reads align for normal playback.
+LENGTH changes take effect at the next primary grain boundary.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

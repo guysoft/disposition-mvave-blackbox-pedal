@@ -2,7 +2,6 @@
 const $ = id => document.getElementById(id);
 const start = $("start"), source = $("source"), device = $("device");
 const monitor = $("monitor"), status = $("status"), volume = $("volume");
-const stretch = $("stretch");
 const canvas = $("lcd"), ctx = canvas.getContext("2d");
 const image = ctx.createImageData(240, 240);
 const controls = $("controls"), para = $("para-turn");
@@ -153,7 +152,7 @@ start.addEventListener("click", async () => {
     node = new AudioWorkletNode(audio, "disposition", {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       channelCount: 1, channelCountMode: "explicit",
-      processorOptions: {module, savedLoop: loadLoop(), softStretch: stretch.value === "soft"}
+      processorOptions: {module, savedLoop: loadLoop()}
     });
     gain = audio.createGain();
     gain.gain.value = 0;
@@ -162,7 +161,6 @@ start.addEventListener("click", async () => {
     node.port.onmessage = ({data}) => {
       if (data.state) {
         state.set(data.state);
-        stretch.value = data.softStretch ? "soft" : "slice";
         draw();
       }
       else if (data.loop) storeLoop(data.loop);
@@ -187,7 +185,6 @@ start.addEventListener("click", async () => {
 });
 
 source.addEventListener("change", () => applySource());
-stretch.addEventListener("change", () => node?.port.postMessage({softStretch: stretch.value === "soft"}));
 device.addEventListener("change", () => applySource(device.value));
 volume.addEventListener("input", setGain);
 monitor.addEventListener("click", () => {

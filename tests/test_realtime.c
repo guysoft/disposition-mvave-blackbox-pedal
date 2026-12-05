@@ -504,7 +504,7 @@ static void test_tape_overdub(void)
     assert(!memcmp(engine.memory, same.memory, engine.valid * sizeof(engine.memory[0])));
 }
 
-static void test_soft_stretch(void)
+static void test_stretch_grains(void)
 {
     dr_init(&engine);
     dr_params p = engine.params;
@@ -519,31 +519,115 @@ static void test_soft_stretch(void)
     /* Constant signal finds gain holes at overlaps; use actual capture clock. */
     for (unsigned i = 0; i < DR_CODEC_RATE; i++)
         dr_audio_sample(&path, &engine, 4096 * 256, 32768, 1);
-    p.frozen = p.soft_stretch = 1;
+    p.frozen = 1;
     dr_configure(&engine, p);
     uint32_t valid = engine.valid, write = engine.write;
     for (unsigned i = 0; i < 400; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    uint32_t span = valid * DR_CODEC_RATE;
     uint32_t head = engine.soft_head, cycles = engine.loop_cycles;
+    /* Noon repeats a fixed slice of the requested length. */
     for (unsigned i = 0; i < DR_CODEC_RATE; i++)
         assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == 4095 * 256);
     assert(engine.soft_head == head && engine.loop_cycles > cycles);
+    assert(engine.soft_old_head == head && engine.soft_old_age == engine.soft_hop);
+    assert(engine.soft_hop == ((valid * 25u + 99u) / 100u) * DR_CODEC_RATE);
+    /* Maximum tiles grains end to end: the retiring head ends where the new
+     * one begins, so playback is seamless. */
+    p.loop_modify = 16;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+        assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == 4095 * 256);
+    /* Reverse walks the grain order backwards while every read moves
+     * forward through the capture. */
     p.loop_modify = -16;
     dr_configure(&engine, p);
-    for (unsigned i = 0; i < DR_CODEC_RATE / 2; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
-    assert(engine.soft_direction == -1 && engine.soft_old_direction == -1);
-    /* Away from a hop, the audible read head really runs backwards. */
-    while (engine.soft_age > engine.soft_hop / 4u)
-        dr_audio_sample(&path, &engine, 0, 32768, 1);
-    uint32_t previous = engine.tape_phase;
+    cycles = engine.loop_cycles;
+    head = engine.soft_head;
+    uint32_t hop = engine.soft_hop;
+    while (engine.loop_cycles == cycles) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert(engine.soft_head == (head + span - hop) % span);
+    uint32_t phase = engine.tape_phase;
     dr_audio_sample(&path, &engine, 0, 32768, 1);
     dr_audio_sample(&path, &engine, 0, 32768, 1);
-    assert((previous + valid * DR_CODEC_RATE - engine.tape_phase) % (valid * DR_CODEC_RATE) ==
-           2 * dr_tape_rates[p.tape_clock]);
-    p.soft_stretch = 0;
-    dr_configure(&engine, p);
-    for (unsigned i = 0; i < 400; i++) dr_audio_sample(&path, &engine, 0, 32768, 1);
+    assert((engine.tape_phase + span - phase) % span == 2 * dr_tape_rates[p.tape_clock]);
     assert(engine.params.frozen && engine.valid == valid && engine.write == write);
     for (unsigned i = 0; i < valid; i++) assert(engine.memory[i] == 4096);
+}
+
+static void test_stretch_progression(void)
+{
+    static const struct { int8_t modify; int32_t twelfths; } cases[] = {
+        {1, 3}, {6, 6}, {12, 8}, {-1, -3}, {-6, -6}, {-12, -8},
+    };
+    for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+        dr_init(&engine);
+        dr_audio path = {0};
+        dr_params p = engine.params;
+        p.shared_clock = p.wet_off = 1;
+        p.loop_mode = DR_LOOP_STRETCH;
+        p.slice_length = 30;
+        p.loop_modify = cases[k].modify;
+        p.mix = 32767;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+            dr_audio_sample(&path, &engine, 4096 * 256, 32768, 1);
+        p.frozen = 1;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++)
+            dr_audio_sample(&path, &engine, 0, 32768, 1);
+        uint32_t span = engine.valid * DR_CODEC_RATE;
+        uint32_t hop = engine.soft_hop;
+        int32_t advance = (int32_t)(hop / 12u) * cases[k].twelfths;
+        assert(hop % 12u == 0u);
+        assert(engine.stretch_mid_level == 128u);
+        uint32_t anchor = engine.soft_head, cycles = engine.loop_cycles;
+        unsigned crossed = 0;
+        for (unsigned i = 0; i < 4u * DR_CODEC_RATE; i++) {
+            assert(dr_audio_sample(&path, &engine, 0, 32768, 1) == 4095 * 256);
+            if (engine.loop_cycles == cycles) continue;
+            anchor = (uint32_t)(((int32_t)anchor + advance + (int32_t)span) % (int32_t)span);
+            assert(engine.soft_head == anchor);
+            cycles++;
+            crossed++;
+        }
+        assert(crossed * hop >= span);
+    }
+}
+
+static void test_stretch_unity(void)
+{
+    dr_audio path[2] = {0};
+    dr_engine *engines[] = {&engine, &same};
+    dr_params settings[2];
+    for (unsigned k = 0; k < 2; k++) {
+        dr_engine *e = engines[k];
+        dr_init(e);
+        dr_params p = e->params;
+        p.shared_clock = 1;
+        p.loop_mode = k ? DR_LOOP_STRETCH : DR_LOOP_TAPE;
+        p.loop_modify = 16;
+        p.slice_length = 7; /* Exercise hops not divisible by 16. */
+        p.mix = 32767;
+        p.wet_off = 1;
+        dr_configure(e, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE / 4u; i++) {
+            int32_t in = ((int32_t)(i * 997u % 8191u) - 4095) * 256;
+            dr_audio_sample(&path[k], e, in, 32768, 1);
+        }
+        p.frozen = 1;
+        dr_configure(e, p);
+        settings[k] = p;
+    }
+    /* Non-constant PCM exposes interpolation errors and phase drift. */
+    for (unsigned i = 0; i < 2u * DR_CODEC_RATE; i++) {
+        if (i == DR_CODEC_RATE / 2u) {
+            settings[1].slice_length = 83;
+            dr_configure(&same, settings[1]);
+        }
+        int32_t tape = dr_audio_sample(&path[0], &engine, 0, 32768, 1);
+        int32_t stretch = dr_audio_sample(&path[1], &same, 0, 32768, 1);
+        assert(tape == stretch);
+    }
 }
 
 static void test_slice_modes(void)
@@ -567,12 +651,9 @@ static void test_slice_modes(void)
     int heard = 0;
     for (unsigned i = 0; i < DR_CODEC_RATE / 2; i++)
         heard |= dr_audio_sample(&path, &engine, 0, 32768, 1) != 0;
+    /* The granular engine anchors at the audible position and advances its
+     * own heads; reverse order is covered by test_stretch_grains. */
     assert(heard && engine.slice_start == start && engine.loop_cycles > cycles);
-    p.loop_modify = -16;
-    dr_configure(&engine, p);
-    cycles = engine.loop_cycles;
-    while (engine.loop_cycles == cycles) dr_audio_sample(&path, &engine, 0, 32768, 1);
-    assert(engine.slice_start == (start + valid - (valid * 25 + 99) / 100) % valid);
     p.loop_mode = DR_LOOP_ENV;
     dr_configure(&engine, p);
     start = engine.slice_start;
@@ -789,9 +870,9 @@ static void test_slice_seams(void)
         dr_audio_sample(&path, &engine, 4096 * 256, 32768, 1);
     p.frozen = 1;
     p.slice_length = 25;
-    static const struct { uint8_t mode; int8_t modify; uint8_t jump; } cases[] = {
-        {DR_LOOP_STRETCH, 16, 0}, {DR_LOOP_STRETCH, 0, 0}, {DR_LOOP_STRETCH, 1, 1},
-        {DR_LOOP_STRETCH, -16, 1}, {DR_LOOP_ENV, 16, 0},
+    static const struct { uint8_t mode; int8_t modify; } cases[] = {
+        {DR_LOOP_STRETCH, 16}, {DR_LOOP_STRETCH, 0}, {DR_LOOP_STRETCH, 1},
+        {DR_LOOP_STRETCH, -16}, {DR_LOOP_ENV, 16},
     };
     for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; k++) {
         p.loop_mode = cases[k].mode;
@@ -806,9 +887,8 @@ static void test_slice_seams(void)
             if (out > high) high = out;
         }
         assert(low > 3000 && high < 5200);
-        assert(engine.slice_jump == cases[k].jump);
     }
-    puts("Slice seams: repeats, window moves and jumps stay level, jump latched PASS");
+    puts("Slice seams: repeats, window moves and overlaps stay level PASS");
 }
 
 static void test_reverb_level(void)
@@ -940,7 +1020,9 @@ int main(void)
     test_reverb_unity_mix();
     test_slice_modes();
     test_slice_seams();
-    test_soft_stretch();
+    test_stretch_grains();
+    test_stretch_progression();
+    test_stretch_unity();
     test_tape_overdub();
     assert(dr_rj24(0x00800000u) == -8388608);
     assert(dr_rj24(0xff7fffffu) == 8388607);

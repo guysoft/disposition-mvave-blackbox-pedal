@@ -294,7 +294,6 @@ static void dp_main(void)
     dr_params startup = engine.params;
     startup.shared_clock = DP_GRANULAR;
     if (DP_GRANULAR) {
-        startup.soft_stretch = 1;
         startup.wet_mode = DR_WET_REVERB;
         startup.loop_mode = DR_LOOP_TAPE;
     }

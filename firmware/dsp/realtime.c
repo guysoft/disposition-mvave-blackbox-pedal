@@ -22,7 +22,6 @@ int32_t dr_rj24(uint32_t word)
 #define DR_WET_RAMP 128u
 #define DR_TAP_FADE (DR_RATE * 20u / 1000u)
 #define DR_SLIP_FADE 48u
-#define DR_SLICE_FADE 48u
 const uint16_t dr_tape_rates[DR_TAPE_CLOCKS] = {
     1000, 1500, 2000, 3000, 4000, 6000, 8000, 12000, 16000, 24000, 32000,
 };
@@ -124,16 +123,14 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.tape_speed = (uint8_t)dr_limit(p.tape_speed, 0, DR_TAPE_SPEEDS - 1);
     p.slice_length = (uint8_t)dr_limit(p.slice_length, 1, 100);
     p.loop_modify = (int8_t)dr_limit(p.loop_modify, -16, 16);
-    p.soft_stretch = p.soft_stretch != 0;
-    int stretch_changed = p.loop_mode == DR_LOOP_STRETCH &&
-                          p.soft_stretch != engine->params.soft_stretch;
-    if ((!engine->params.frozen && p.frozen) || engine->params.loop_mode != p.loop_mode || stretch_changed) {
+    if ((!engine->params.frozen && p.frozen) || engine->params.loop_mode != p.loop_mode) {
         engine->slice_start = engine->tape_phase / DR_CODEC_RATE;
         engine->slice_phase = engine->env_envelope = 0;
-        engine->slice_scan = engine->slice_plan = 0;
-        engine->slice_prev = engine->slice_start;
-        engine->slice_jump = 0;
+        engine->slice_plan = 0;
         engine->soft_hop = 0;
+        engine->stretch_mid_level = 0;
+        engine->stretch_mid_overlap = 0;
+        engine->stretch_mid_started = 0;
     }
     dr_tape_configure(engine, &p);
     p.overdub = p.overdub && engine->tape_rising && p.shared_clock && !p.bypass &&
@@ -627,6 +624,7 @@ static void dr_tape_dub(dr_engine *e, uint32_t oldest, uint32_t index, uint32_t 
 static uint32_t dr_soft_hop(const dr_engine *e)
 {
     uint32_t size = (e->valid * e->params.slice_length + 99u) / 100u;
+    if (!e->params.loop_modify) return size * DR_CODEC_RATE;
     uint32_t half = size / 2u;
     return (half ? half : 1u) * DR_CODEC_RATE;
 }
@@ -642,63 +640,125 @@ static int32_t dr_soft_read(const dr_engine *e, uint32_t oldest, uint32_t positi
 
 static uint32_t dr_soft_position(uint32_t anchor, uint32_t age, int reverse, uint32_t span)
 {
-    return reverse ? (anchor + span - age % span) % span : (anchor + age) % span;
+    return reverse ? (anchor + span - age % span) % span : (anchor + age % span) % span;
 }
 
-static int32_t dr_soft_stretch(dr_engine *e, uint32_t oldest)
+/* Source advance per output hop, in twelfths. Keep noon parked and put
+ * the documented moving ratios within reach on either side of it. */
+static int32_t dr_stretch_step(uint32_t hop, int32_t modify)
 {
-    /* First half of a Hann window in Q12. The retiring head gets
-     * its complement, so constant PCM stays at the same level. */
+    int32_t position = modify < 0 ? -modify : modify;
+    int32_t speed = !position ? 0 : position <= 4 ? 3 : position <= 9 ? 6 :
+                    position < 16 ? 8 : 12;
+    int32_t step = (int32_t)(hop / 12u) * speed + (int32_t)(hop % 12u) * speed / 12;
+    return modify < 0 ? -step : step;
+}
+
+static int32_t dr_stretch_weight(uint32_t age, uint32_t overlap)
+{
+    /* First half of a Hann window in Q12. */
     static const uint16_t hann[] = {
         0, 39, 156, 345, 600, 910, 1264, 1648, 2048,
         2448, 2832, 3186, 3496, 3751, 3940, 4057, 4096,
     };
+    age >>= 10;
+    overlap >>= 10;
+    if (age >= overlap) return 4096;
+    uint32_t ratio = age * 4096u / overlap;
+    uint32_t i = ratio >> 8;
+    return hann[i] + (int32_t)((hann[i + 1u] - hann[i]) * (ratio & 255u) / 256u);
+}
+
+static int32_t dr_soft_stretch(dr_engine *e, uint32_t oldest)
+{
     uint32_t span = e->valid * DR_CODEC_RATE;
     if (!e->soft_hop) {
         e->soft_hop = e->soft_old_age = dr_soft_hop(e);
         e->soft_age = 0;
-        e->soft_direction = e->soft_old_direction = e->params.loop_modify < 0 ? -1 : 1;
         e->soft_head = (e->slice_start % e->valid) * DR_CODEC_RATE;
-        /* Start both reads in phase so engaging Soft doesn't start with a dip. */
-        e->soft_old_head = dr_soft_position(e->soft_head, e->soft_old_age,
-                                           e->soft_old_direction > 0, span);
+        /* Start both reads in phase so engaging Stretch doesn't start with a dip. */
+        e->soft_old_head = dr_soft_position(e->soft_head, e->soft_old_age, 1, span);
     }
-    uint32_t now = dr_soft_position(e->soft_head, e->soft_age, e->soft_direction < 0, span);
-    uint32_t old = dr_soft_position(e->soft_old_head, e->soft_old_age + e->soft_age,
-                                   e->soft_old_direction < 0, span);
-    uint32_t ratio = ((e->soft_age >> 10) * 4096u) / (e->soft_hop >> 10);
-    if (ratio > 4095u) ratio = 4095u;
-    uint32_t i = ratio >> 8;
-    int32_t weight = hann[i] + (int32_t)((hann[i + 1u] - hann[i]) * (ratio & 255u) / 256u);
+    /* Every grain reads forward at unity. MODIFY only decides how far the
+     * next grain's position moves through the loop; negative values walk
+     * the grain order backwards while the audio itself keeps playing
+     * forward. */
+    uint32_t now = dr_soft_position(e->soft_head, e->soft_age, 0, span);
+    uint32_t old = dr_soft_position(e->soft_old_head, e->soft_old_age + e->soft_age, 0, span);
+    uint32_t overlap = e->soft_hop;
+    /* A held slice should repeat as a phrase, not blend its two halves.
+     * Limit the overlap to the seam when successive anchors are identical. */
+    if (e->soft_head == e->soft_old_head && overlap > 32u * DR_CODEC_RATE)
+        overlap = 32u * DR_CODEC_RATE;
+    int32_t weight = dr_stretch_weight(e->soft_age, overlap);
     int32_t a = dr_soft_read(e, oldest, old), b = dr_soft_read(e, oldest, now);
     int32_t out = (a * (4096 - weight) + b * weight) / 4096;
+    int32_t modify = e->params.loop_modify;
+    int32_t step = dr_stretch_step(e->soft_hop, modify);
+    uint32_t hop = e->soft_hop, half = hop / 2u;
     uint32_t rate = dr_tape_rates[e->params.tape_clock];
+    /* Spawn interleaved grains at the midpoint. Once born their read heads
+     * never jump when LENGTH or MODIFY moves. Ramp the extra pair out of
+     * the blend at noon and at the transparent forward endpoint. */
+    int dense = modify && modify != 16 && hop >= 2u * DR_CODEC_RATE;
+    if (!e->stretch_mid_started && e->soft_age >= half) {
+        e->stretch_mid_started = 1;
+        if (dense) {
+            uint32_t next = dr_soft_position(e->soft_head,
+                (uint32_t)(step < 0 ? -step : step) / 2u, step < 0, span);
+            uint32_t age = e->soft_age - half;
+            if (e->stretch_mid_overlap) {
+                e->stretch_mid_old_head = e->stretch_mid_head;
+                e->stretch_mid_old_age = e->stretch_mid_age - age;
+            } else {
+                e->stretch_mid_old_head = next;
+                e->stretch_mid_old_age = 0;
+            }
+            e->stretch_mid_overlap = half;
+            e->stretch_mid_head = next;
+            e->stretch_mid_age = age;
+        }
+    }
+    if (e->stretch_mid_overlap) {
+        if (dense && e->stretch_mid_level < 128u) e->stretch_mid_level++;
+        else if (!dense && e->stretch_mid_level) e->stretch_mid_level--;
+        if (e->stretch_mid_level) {
+            uint32_t age = e->stretch_mid_age;
+            int32_t w = dr_stretch_weight(age, e->stretch_mid_overlap);
+            uint32_t m = dr_soft_position(e->stretch_mid_head, age, 0, span);
+            int32_t y = dr_soft_read(e, oldest, m), x = y;
+            if (w < 4096) {
+                m = dr_soft_position(e->stretch_mid_old_head, e->stretch_mid_old_age + age, 0, span);
+                x = dr_soft_read(e, oldest, m);
+            }
+            int32_t extra = (x * (4096 - w) + y * w) / 4096;
+            out += (extra - out) * (int32_t)e->stretch_mid_level / 256;
+            e->stretch_mid_age = age + rate;
+        } else {
+            e->stretch_mid_overlap = 0;
+        }
+    }
     e->tape_phase = weight < 2048 ? old : now;
     e->soft_age += rate;
     if (e->soft_age >= e->soft_hop) {
         e->soft_age -= e->soft_hop;
+        e->stretch_mid_started = 0;
         e->soft_old_head = e->soft_head;
-        e->soft_old_direction = e->soft_direction;
+        /* At noon the anchor stays fixed, but overlap still smooths the
+         * repeat. At maximum the two reads align exactly. */
         e->soft_old_age = e->soft_hop;
-        int32_t step = (int32_t)(e->soft_hop / 16u) * e->params.loop_modify;
-        e->soft_head = dr_soft_position(e->soft_head, (uint32_t)(step < 0 ? -step : step), step < 0, span);
-        if (step) e->soft_direction = step < 0 ? -1 : 1;
+        e->soft_head = dr_soft_position(e->soft_head,
+                                        (uint32_t)(step < 0 ? -step : step), step < 0, span);
         e->soft_hop = dr_soft_hop(e); /* Apply LENGTH at the next grain boundary. */
         e->loop_cycles++;
     }
     return out;
 }
 
-/* The move the slice window makes at its next boundary: Stretch scans by the
- * MODIFY fraction of a window, Env either holds the slice or advances one. */
+/* The move the Env slice window makes at its next boundary: hold the slice
+ * while the input is above its threshold, or advance one whole window. */
 static int32_t dr_slice_step(dr_engine *e, uint32_t size)
 {
-    if (e->params.loop_mode == DR_LOOP_STRETCH) {
-        e->slice_scan += (int32_t)size * e->params.loop_modify;
-        int32_t step = e->slice_scan / 16;
-        e->slice_scan %= 16;
-        return step;
-    }
     uint32_t threshold = (uint32_t)(17 - e->params.loop_modify) * 480u;
     return e->env_envelope < threshold ? (int32_t)size : 0;
 }
@@ -714,9 +774,9 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
         return 0;
     }
     uint32_t oldest = (e->write - e->valid) & DR_MASK;
-    if (e->params.loop_mode == DR_LOOP_STRETCH && e->params.soft_stretch)
+    if (e->params.loop_mode == DR_LOOP_STRETCH)
         return dr_soft_stretch(e, oldest) * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
-    if (e->params.loop_mode != DR_LOOP_TAPE) {
+    if (e->params.loop_mode == DR_LOOP_ENV) {
         uint32_t size = (e->valid * e->params.slice_length + 99u) / 100u;
         uint32_t span = size * DR_CODEC_RATE;
         uint32_t index = e->slice_phase / DR_CODEC_RATE % size;
@@ -724,36 +784,21 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
         uint32_t frac = e->slice_phase % DR_CODEC_RATE;
         /* Plan the next move one sample early so the final interpolation of a
          * period can aim where playback really continues: straight through
-         * the capture when the window moves on, back to its own start when
-         * the slice repeats. */
+         * the capture when the window advances, back to its own start when
+         * the slice holds. */
         if (index + 1u == size) e->slice_plan = dr_slice_step(e, size);
         uint32_t after = index + 1u == size && e->slice_plan == 0 ? 0u : index + 1u;
         int32_t a = e->memory[(oldest + (start + index) % e->valid) & DR_MASK];
         int32_t b = e->memory[(oldest + (start + after) % e->valid) & DR_MASK];
         int32_t value = a + (b - a) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
-        /* A real jump crossfades the continuation that would have played into
-         * the new position; no slice edge ever fades to silence. */
-        uint32_t fade = size / 4u;
-        if (fade > DR_SLICE_FADE) fade = DR_SLICE_FADE;
-        if (e->slice_jump && fade > 3u && index < fade) {
-            uint32_t held = (e->slice_prev + size + index) % e->valid;
-            int32_t c = e->memory[(oldest + held) & DR_MASK];
-            int32_t d = e->memory[(oldest + (held + 1u) % e->valid) & DR_MASK];
-            int32_t keep = c + (d - c) * (int32_t)(frac >> 1) / (int32_t)DR_RATE;
-            value += (keep - value) * (int32_t)(fade - index) / (int32_t)fade;
-        }
         e->slice_phase = e->slice_phase % span + dr_tape_rates[e->params.tape_clock];
-        if (e->params.loop_mode == DR_LOOP_ENV) {
-            uint32_t magnitude = (uint32_t)(input < 0 ? -input : input) / 256u;
-            if (magnitude >= e->env_envelope) e->env_envelope = magnitude;
-            else e->env_envelope -= (e->env_envelope + 511u) / 512u;
-        }
+        uint32_t magnitude = (uint32_t)(input < 0 ? -input : input) / 256u;
+        if (magnitude >= e->env_envelope) e->env_envelope = magnitude;
+        else e->env_envelope -= (e->env_envelope + 511u) / 512u;
         if (e->slice_phase >= span) {
             e->slice_phase %= span;
-            int32_t step = e->slice_plan;
-            e->slice_prev = start;
-            e->slice_jump = (uint8_t)(step != 0 && step != (int32_t)size);
-            e->slice_start = (uint32_t)(((int32_t)(start + e->valid) + step) % (int32_t)e->valid);
+            e->slice_start = (uint32_t)(((int32_t)(start + e->valid) + e->slice_plan) %
+                                         (int32_t)e->valid);
             e->loop_cycles++;
         }
         e->tape_phase = ((e->slice_start + e->slice_phase / DR_CODEC_RATE) % e->valid) * DR_CODEC_RATE;
