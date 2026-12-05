@@ -69,9 +69,10 @@ Those simulated writes happen only in host memory—not USB, the pedal or a dump
 ## Firmware behavior
 
 Codec: ~44,117.6 frames/s, stereo 24-bit right justified. Guitar uses RX left.
-Output is dual mono: the firmware writes the same sample into both codec
-slots. DMA halves contain 128 stereo frames (~2.9 ms). This does not establish
-that PHONES or any other analog output exposes independent left/right signals.
+DMA halves contain 128 stereo frames (~2.9 ms). The firmware writes separate
+left/right codec slots; they differ only for the direct Stretch loop with
+MISO and SPREAD enabled. Independent analog output on PHONES and other jacks
+is unverified.
 
 The target engine runs at half rate (~22,059 Hz), with a seven-tap input
 half-band FIR and linearly interpolated output. Bypass/passthrough avoid this

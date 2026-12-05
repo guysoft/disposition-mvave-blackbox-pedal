@@ -38,7 +38,7 @@ typedef struct {
     uint8_t loop_mode, tape_clock, tape_length, tape_speed, shared_clock, wet_off, routing;
     uint8_t slice_length;
     int8_t loop_modify;
-    uint8_t overdub;
+    uint8_t overdub, miso, spread;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -93,6 +93,8 @@ typedef struct {
     int32_t shared_sum;
     uint16_t route_input, route_loop;
     uint8_t shared;
+    uint16_t spread_level;
+    uint32_t spread_phase;
 } dr_audio;
 typedef struct { int32_t left, right; } dr_frame;
 dr_frame dr_audio_frame(dr_audio *audio, dr_engine *engine, int32_t input,

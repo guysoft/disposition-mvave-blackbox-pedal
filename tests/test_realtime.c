@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static dr_engine engine, same;
@@ -557,6 +558,103 @@ static void test_stretch_overdub(void)
     assert(!memcmp(engine.memory, same.memory, sizeof engine.memory));
 }
 
+static uint32_t stretch_pan_half_period(uint8_t clock, int8_t modify)
+{
+    dr_init(&engine);
+    dr_audio audio = {0}, mono = {0};
+    dr_params p = engine.params;
+    p.shared_clock = p.wet_off = p.miso = p.spread = 1;
+    p.wet_mode = DR_WET_REVERB;
+    p.loop_mode = DR_LOOP_STRETCH;
+    p.tape_clock = clock;
+    p.loop_modify = modify;
+    p.mix = 16384;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < DR_CODEC_RATE / 4u; i++) {
+        dr_frame frame = dr_audio_frame(&audio, &engine, 4096 * 256, 32768, 1);
+        assert(frame.left == frame.right);
+    }
+    p.frozen = 1;
+    dr_configure(&engine, p);
+    same = engine;
+    mono = audio;
+    p.spread = 0;
+    dr_configure(&same, p);
+    uint32_t crossing = 0;
+    int32_t previous = 0, widest = 0;
+    for (uint32_t i = 0; i < DR_CODEC_RATE * 4u && !crossing; i++) {
+        int32_t input = (i & 1u) ? 900 * 256 : -900 * 256;
+        dr_frame frame = dr_audio_frame(&audio, &engine, input, 32768, 1);
+        dr_frame center = dr_audio_frame(&mono, &same, input, 32768, 1);
+        assert(center.left == center.right && frame.left + frame.right == 2 * center.left);
+        int32_t side = (frame.left - frame.right) / 2;
+        if (side > widest) widest = side;
+        if (side < 0) crossing = i;
+        assert(abs(side - previous) < 4096);
+        previous = side;
+    }
+    assert(crossing && widest > 4096 * 128);
+    assert(!memcmp(engine.memory, same.memory, sizeof engine.memory));
+
+    /* The side bus never feeds overdub or future retrospective capture. */
+    p.overdub = p.spread = 1;
+    dr_configure(&engine, p);
+    p.miso = 0; /* SPREAD without MISO also stays dual mono. */
+    dr_configure(&same, p);
+    for (unsigned i = 0; i < DR_CODEC_RATE / 8u; i++) {
+        dr_audio_frame(&audio, &engine, 2000 * 256, 32768, 1);
+        dr_frame frame = dr_audio_frame(&mono, &same, 2000 * 256, 32768, 1);
+        assert(frame.left == frame.right);
+    }
+    assert(!memcmp(engine.memory, same.memory, sizeof engine.memory));
+    p.overdub = p.frozen = p.wet_off = 0;
+    dr_configure(&same, p);
+    p.miso = 1;
+    dr_configure(&engine, p);
+    for (unsigned i = 0; i < DR_CODEC_RATE / 8u; i++) {
+        if (!(i % 128u)) {
+            dr_configure(&engine, p);
+            dr_params centered = p;
+            centered.miso = 0;
+            dr_configure(&same, centered);
+        }
+        dr_frame frame = dr_audio_frame(&audio, &engine, 600 * 256, 32768, 1);
+        if (!engine.params.frozen) assert(frame.left == frame.right);
+        dr_audio_frame(&mono, &same, 600 * 256, 32768, 1);
+    }
+    assert(!engine.params.frozen && !same.params.frozen);
+    assert(!memcmp(engine.memory, same.memory, sizeof engine.memory));
+
+    /* Input-only Wet keeps the direct loop stereo. When Wet replaces that
+     * loop, its mono return stays centered, for BOTH as well as LOOP. */
+    p.frozen = 1;
+    for (uint8_t route = DR_ROUTE_INPUT; route <= DR_ROUTE_LOOP; route++) {
+        p.routing = route;
+        dr_configure(&engine, p);
+        int distinct = 0;
+        for (unsigned i = 0; i < DR_CODEC_RATE / 8u; i++) {
+            dr_frame frame = dr_audio_frame(&audio, &engine, 2000 * 256, 32768, 1);
+            if (i > 2048u) distinct |= frame.left != frame.right;
+        }
+        assert(distinct == (route == DR_ROUTE_INPUT));
+    }
+    p.bypass = 1;
+    dr_configure(&engine, p);
+    dr_frame frame = dr_audio_frame(&audio, &engine, -123456, 32768, 1);
+    assert(frame.left == -123456 && frame.right == -123456);
+    return crossing;
+}
+
+static void test_stretch_stereo(void)
+{
+    uint32_t fast = stretch_pan_half_period(10, 16);
+    uint32_t lower_clock = stretch_pan_half_period(8, 16);
+    uint32_t lower_modify = stretch_pan_half_period(10, 4);
+    assert(abs((int32_t)lower_clock - 2 * (int32_t)fast) <= 2);
+    assert(abs((int32_t)lower_modify - 2 * (int32_t)fast) <= 2);
+    assert(stretch_pan_half_period(10, -4) == lower_modify);
+}
+
 static void test_stretch_grains(void)
 {
     dr_init(&engine);
@@ -1074,6 +1172,7 @@ int main(void)
     test_slice_modes();
     test_slice_seams();
     test_stretch_grains();
+    test_stretch_stereo();
     test_stretch_overdub();
     test_stretch_progression();
     test_stretch_unity();

@@ -291,6 +291,26 @@ static void test_stretch_latch(void)
     assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
 }
 
+static void test_stereo_dips(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    state.view = DC_DIPS_VIEW;
+    assert(!state.latch && !state.params.miso && !state.params.spread);
+    assert(dc_tick(&state, 0, 1) && state.dip_row == DC_DIP_MISO);
+    press(&state, DC_PUSH);
+    assert(state.params.miso && !state.params.spread && !state.latch);
+    assert(dc_tick(&state, 0, INT32_MAX) && state.dip_row == DC_DIP_SPREAD);
+    press(&state, DC_PUSH);
+    assert(state.params.miso && state.params.spread && !state.latch);
+    ds_view snapshot = {0};
+    pv_draw_panel(guarded + 1, &snapshot, &state, 0);
+    assert(guarded[1 + 85 * 240 + 8] != guarded[1 + 25 * 240 + 8]);
+    press(&state, DC_PUSH);
+    assert(state.params.miso && !state.params.spread);
+    assert(dc_tick(&state, 0, INT32_MIN) && state.dip_row == DC_DIP_LATCH);
+}
+
 static void test_direct_panel(void)
 {
     dc_state state;
@@ -357,6 +377,7 @@ int main(void)
     dr_init(&engine);
     test_overdub_gesture();
     test_stretch_latch();
+    test_stereo_dips();
     dc_state state;
     dc_init(&state, engine.params);
     press(&state, DC_RIGHT);

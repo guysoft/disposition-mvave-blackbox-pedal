@@ -888,6 +888,29 @@ static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry,
     return tail;
 }
 
+static int32_t dr_stretch_side(dr_audio *audio, const dr_params *p, uint32_t rate,
+                              int32_t direct, int32_t wet_gain)
+{
+    audio->spread_level = dr_ramp(audio->spread_level, p->miso && p->spread ? DR_TAPE_RAMP : 0);
+    if (!audio->spread_level) {
+        audio->spread_phase = 0;
+        return 0;
+    }
+    /* Smooth bipolar sweep, starting at center. MODIFY sets rate, not
+     * direction; one octave down on CLOCK also halves the pan speed. */
+    uint32_t phase = audio->spread_phase;
+    int32_t modify = p->loop_modify;
+    audio->spread_phase += rate * (uint32_t)(8 + (modify < 0 ? -modify : modify)) / 8u;
+    uint32_t x = (phase >> 19) & 4095u;
+    int32_t pan = (int32_t)(x * (4096u - x) >> 10);
+    if (phase >> 31) pan = -pan;
+    /* Complementary gains: before clipping the L/R average remains the
+     * mono mix. Only the direct loop gets a side signal, not the mono Wet
+     * return (which may contain live-input tails even after a route change). */
+    int32_t side_gain = pan * 6 * audio->spread_level / (int32_t)DR_TAPE_RAMP;
+    return dr_mix24(direct * wet_gain / 32768 * 256, side_gain);
+}
+
 dr_frame dr_audio_frame(dr_audio *audio, dr_engine *engine, int32_t input,
                         uint32_t gain, int granular)
 {
@@ -900,9 +923,9 @@ dr_frame dr_audio_frame(dr_audio *audio, dr_engine *engine, int32_t input,
         if (audio->shared) {
             int16_t sample;
             int is_tape = engine->params.loop_mode != DR_LOOP_GRAINS;
+            int playing = is_tape && engine->params.frozen && engine->tape_span;
             int32_t tape = 0;
             if (is_tape) {
-                int playing = engine->params.frozen && engine->tape_span;
                 if (playing) tape = dr_tape_play(engine, input);
                 uint8_t route = playing ? engine->params.routing : DR_ROUTE_INPUT;
                 audio->route_input = dr_ramp(audio->route_input, route == DR_ROUTE_LOOP ? 0 : DR_TAPE_RAMP);
@@ -925,32 +948,32 @@ dr_frame dr_audio_frame(dr_audio *audio, dr_engine *engine, int32_t input,
             }
             int32_t wet = audio->previous + (audio->current - audio->previous) *
                           (int32_t)(audio->shared_phase >> 1) / (int32_t)DR_RATE;
+            int32_t side = 0;
             if (!engine->params.bypass) {
                 int32_t mix = engine->params.mix;
                 int32_t dry = 32767 - mix;
-                if (engine->params.wet_mode == DR_WET_REVERB) {
-                    dry = dr_reverb_dry_gain(mix);
-                    int32_t wet_gain = dr_reverb_wet_gain(mix);
-                    if (is_tape) {
-                        /* A loop routed through Reverb is replaced by the wet
-                         * return, like Delay and Slip. Un-routed loops, and
-                         * Wet off, play the dry copy back at the wet gain. */
-                        int32_t wet_loop = audio->route_loop * engine->wet_level / DR_WET_RAMP;
-                        int32_t direct = tape * ((int32_t)DR_TAPE_RAMP - wet_loop) / (int32_t)DR_TAPE_RAMP;
-                        wet = (wet + direct) * wet_gain / 32768;
-                        dry = dr_routed_dry_gain(engine, audio);
-                    } else {
-                        int32_t wet_input = DR_TAPE_RAMP * engine->wet_level / DR_WET_RAMP;
-                        dry += (32768 - dry) * ((int32_t)DR_TAPE_RAMP - wet_input) / DR_TAPE_RAMP;
-                    }
-                } else if (is_tape) {
+                int reverb = engine->params.wet_mode == DR_WET_REVERB;
+                if (is_tape) {
+                    /* Routing through Wet replaces the direct loop. */
                     int32_t wet_loop = audio->route_loop * engine->wet_level / (int32_t)DR_WET_RAMP;
                     int32_t direct = tape * ((int32_t)DR_TAPE_RAMP - wet_loop) / (int32_t)DR_TAPE_RAMP;
-                    wet = (wet + direct) * engine->params.mix / 32768;
+                    int32_t wet_gain = reverb ? dr_reverb_wet_gain(mix) : mix;
+                    wet = (wet + direct) * wet_gain / 32768;
                     dry = dr_routed_dry_gain(engine, audio);
+                    if (playing && engine->params.loop_mode == DR_LOOP_STRETCH)
+                        side = dr_stretch_side(audio, &engine->params, rate, direct, wet_gain);
+                } else if (reverb) {
+                    dry = dr_reverb_dry_gain(mix);
+                    int32_t wet_input = DR_TAPE_RAMP * engine->wet_level / DR_WET_RAMP;
+                    dry += (32768 - dry) * ((int32_t)DR_TAPE_RAMP - wet_input) / DR_TAPE_RAMP;
                 }
                 output = dr_mix24(input, dry) + wet * 256;
             }
+            if (!playing || engine->params.loop_mode != DR_LOOP_STRETCH || engine->params.bypass) {
+                audio->spread_phase = 0;
+                audio->spread_level = 0;
+            }
+            if (side) return (dr_frame){dr_gain24(output + side, gain), dr_gain24(output - side, gain)};
             output = dr_gain24(output, gain);
             return (dr_frame){output, output};
         }

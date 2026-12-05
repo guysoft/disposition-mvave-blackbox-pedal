@@ -146,9 +146,23 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
     }
     if (s->view == DC_DIPS_VIEW) {
-        if (!s->passthrough && (pressed & (1u << DC_PUSH))) {
-            s->latch ^= 1u;
-            s->overdub_latched = s->params.overdub = 0;
+        if (s->passthrough) return pressed != 0 || changed;
+        if (pressed & (1u << DC_PUSH)) {
+            switch (s->dip_row) {
+            case DC_DIP_LATCH:
+                s->latch ^= 1u;
+                s->overdub_latched = s->params.overdub = 0;
+                break;
+            case DC_DIP_MISO: s->params.miso ^= 1u; break;
+            case DC_DIP_SPREAD: s->params.spread ^= 1u; break;
+            }
+        } else if (encoder && !(s->stable & ((1u << DC_HOME) | (1u << DC_PUSH)))) {
+            int32_t row = dc_clamp(s->dip_row + dc_clamp(encoder, -DC_DIP_ROWS, DC_DIP_ROWS),
+                                   0, DC_DIP_ROWS - 1);
+            if (row != s->dip_row) {
+                s->dip_row = (uint8_t)row;
+                return 1;
+            }
         }
         return pressed != 0 || changed;
     }

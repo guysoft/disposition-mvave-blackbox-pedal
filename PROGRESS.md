@@ -1,5 +1,23 @@
 # Progress
 
+## Mono-in/stereo-out Stretch
+
+- The reference manual (p. 44) defines MISO as “Mono In, Stereo Out.”
+  SPREAD in Stretch (p. 38) “Introduces slow, smooth panning from side to side.”
+  The manual ties its speed to MODIFY and CLOCK; the exact sweep and rate
+  curve here are an approximation.
+- Enable both DIP switches (off by default) to pan a held direct Stretch
+  loop. The browser and the V17 codec receive separate L/R samples.
+  Wet remains mono: with Wet on and routing set to BOTH or LOOP, the
+  centered Wet return replaces the direct loop. Use Wet off or INPUT routing
+  for audible panning. Stereo input and other modes' SPREAD are out of scope.
+- Host and worklet tests verify both directions, CLOCK/MODIFY rate changes,
+  centered output with either DIP off, and unchanged mono capture/overdub.
+  Sanitizers and offline V17 granular build/loader checks pass. Level-matched
+  synthetic stereo auditions are in `artifacts/stretch-stereo/`.
+- Nothing deployed or flashed. Physical PHONES/other jack separation and
+  real-time performance on the pedal are unverified.
+
 ## Stretch overdub and LATCH
 
 - Shared Tape and Stretch accept clean-input overdubs on a held loop,

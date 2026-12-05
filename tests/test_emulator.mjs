@@ -43,6 +43,56 @@ test("browser sends the same nonzero signal to both outputs by default", () => {
   assert.ok(left.some((value) => value !== 0));
 });
 
+test("browser DIP settings pan a held Stretch loop across both outputs", () => {
+  const rate = 48000;
+  const worklet = makeWorklet(rate);
+  const input = new Float32Array(128).fill(0.12);
+  const left = new Float32Array(128), right = new Float32Array(128);
+  const send = (data) => worklet.port.onmessage({data});
+  let minSide = 0, maxSide = 0;
+  const run = (seconds) => {
+    for (let i = 0; i < seconds * rate / 128; i++) {
+      worklet.process([[input]], [[left, right]]);
+      for (let j = 0; j < left.length; j++) {
+        minSide = Math.min(minSide, left[j] - right[j]);
+        maxSide = Math.max(maxSide, left[j] - right[j]);
+      }
+    }
+  };
+  const button = (key) => {
+    send({key, down: true});
+    run(0.04);
+    send({key, down: false});
+    run(0.04);
+  };
+  const turn = (steps) => { send({steps}); run(0.04); };
+  send({source: "live"});
+  button(7); // Wet off.
+  button(5);
+  turn(2); // Faster CLOCK for a short test.
+  run(0.3);
+  button(8);
+  input.fill(0);
+  button(0);
+  turn(2);
+  button(9);
+  turn(-1);
+  button(9); // Held Tape to Stretch.
+  button(0);
+  turn(1);
+  button(9); // MISO.
+  run(0.2);
+  assert.equal(minSide, 0);
+  assert.equal(maxSide, 0);
+  turn(1);
+  button(9); // SPREAD.
+  run(3.5); // Through both sides even at noon MODIFY.
+  assert.ok(minSide < -0.03 && maxSide > 0.03);
+  button(9);
+  run(0.04); // Allow the short width ramp to finish.
+  assert.deepEqual(left, right);
+});
+
 test("browser Stretch overdub latches across a clock change and stops on the next hold", () => {
   const rate = 48000;
   const worklet = makeWorklet(rate);

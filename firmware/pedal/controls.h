@@ -8,12 +8,13 @@ enum { DC_VIRTUAL_DUB = 1u << DC_KEYS, DC_DUB_HOLD = 450 };
 enum { DC_ADVANCED_VIEW, DC_PEDAL_VIEW, DC_SWITCHES_VIEW, DC_DIPS_VIEW, DC_VIEWS };
 enum { DC_SWITCH_ROWS = 4 };
 enum { DC_WET_ROW = 0, DC_ROUTE_ROW = 1, DC_LOOP_ROW = 2 };
+enum { DC_DIP_LATCH, DC_DIP_MISO, DC_DIP_SPREAD, DC_DIP_ROWS };
 enum { DC_PANEL_KNOBS = 6, DC_PANEL_WET = DC_PANEL_KNOBS, DC_PANEL_ROUTE, DC_PANEL_LOOP, DC_PANEL_ITEMS, DC_PANEL_HOLD = 450 };
 typedef struct {
     dr_params params;
     uint16_t stable, candidate;
     uint8_t debounce[DC_KEYS], selected;
-    uint8_t view, switch_row, passthrough;
+    uint8_t view, switch_row, dip_row, passthrough;
     uint8_t wet_picker, wet_choice;
     uint8_t route_picker, route_choice;
     uint8_t loop_picker, loop_choice;

@@ -77,6 +77,14 @@ when stretched. The panel's LATCH setting defaults off and clears active
 overdub when disabled or when the loop is released. It currently affects
 Capture only; the Wet hold function is not implemented.
 
+The stereo render still advances one mono engine per codec frame. Stretch
+SPREAD adds a complementary L/R gain to the direct loop after Wet routing
+and before MASTER. Its midpoint is the old mono mix before clipping. The
+phase accumulator follows CLOCK and the magnitude of MODIFY without jumping
+on knob edits. Wet returns stay centered: the mono effect can contain both
+instrument and loop tails. If Wet replaces the direct loop, no side signal
+remains. Neither capture nor overdub sees the output panner.
+
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead
 of trying arbitrary half flips. Render deadline/phase and LCD transfer faults

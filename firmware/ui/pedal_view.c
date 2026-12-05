@@ -431,11 +431,19 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         if (picker) pv_picker(pixels, panel);
         else if (dips && passthrough) pv_text(pixels, 12, 104, "NOT IMPLEMENTED YET", 2, col_amb);
         else if (dips) {
-            pv_rect(pixels, 8, 25, 224, 30, 0x2129);
-            pv_text(pixels, 15, 29, "LATCH", 1, col_ink);
-            pv_text(pixels, 160, 29, panel->latch ? "ON" : "OFF", 1, col_mint);
-            pv_text(pixels, 15, 42, "HOLD CAPTURE TO START / STOP", 1, col_dim);
-            pv_text(pixels, 8, 206, "PRESS PARA TO TOGGLE", 1, col_dim);
+            const char *const names[] = {"LATCH", "MISO", "SPREAD"};
+            const char *const help[] = {"HOLD CAPTURE TO START / STOP", "MONO IN / STEREO OUT",
+                                        "PAN DIRECT STRETCH WITH MISO"};
+            const uint8_t values[] = {panel->latch, panel->params.miso, panel->params.spread};
+            for (int i = 0; i < DC_DIP_ROWS; i++) {
+                int y = 29 + 30 * i;
+                pv_rect(pixels, 8, y - 4, 224, 30, 0x2129);
+                if (panel->dip_row == i) pv_rect(pixels, 8, y - 4, 2, 30, col_mint);
+                pv_text(pixels, 15, y, names[i], 1, panel->dip_row == i ? col_mint : col_ink);
+                pv_text(pixels, 160, y, values[i] ? "ON" : "OFF", 1, col_mint);
+                pv_text(pixels, 15, y + 13, help[i], 1, col_dim);
+            }
+            pv_text(pixels, 8, 206, "PARA TURN MOVE / PRESS TOGGLE", 1, col_dim);
         }
         else pv_switches(pixels, panel, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);

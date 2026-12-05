@@ -12,6 +12,9 @@
 - Two footswitches: Capture and Space proposed; exact bypass/hold gestures
   require a user decision and a physical-control coverage test.
 - Retain the physical MASTER ceiling. No analog dry-through/true-bypass claim.
+- MISO + SPREAD pan direct Stretch playback in the browser and V17 codec
+  stream. Guitar input, recording and Wet returns remain mono. Analog L/R
+  output on the pedal still requires a hardware check.
 - No requirement for sample persistence, amp modelling or synth sequencing.
 - Host prototype selectors explain a prerecorded render; live parameter editing
   in that preview is not implemented.

@@ -16,6 +16,8 @@ An ambient micro-looper for the M‑VAVE ANN BlackBox. Catch a phrase you’ve a
 
 Try **Tape** for speed and direction changes, **Stretch** for slowing or repeating a slice, or **Env** for repeats triggered by your playing. On a held Tape or Stretch loop, hold **Capture** to overdub. Enable **LATCH** on the DIP Switches page to start and stop overdubbing with separate holds.
 
+For stereo Stretch, turn **MISO** and **SPREAD** on under **DIP Switches**. Start with Wet off or routed to **Input** only. The held loop pans as you play over it; your guitar stays centered. **CLOCK** and the loop-side **MODIFY** change the pan speed.
+
 ## Installing on a pedal
 
 To build and flash the firmware, follow the [installation instructions](docs/FIRMWARE.md). Tested on one M‑VAVE ANN BlackBox V17.
