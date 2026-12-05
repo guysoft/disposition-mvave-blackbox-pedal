@@ -14,7 +14,7 @@ An ambient micro-looper for the M‑VAVE ANN BlackBox. Catch a phrase you’ve a
 2. Tap **Capture** to play back what you just played. Tap again to resume listening.
 3. Turn **PARA** to edit the highlighted control. Tap it to move forward; hold it to move back. Use **− / +** to turn PARA in the browser.
 
-Try **Tape** for speed and direction changes, **Stretch** for slowing or repeating a slice, or **Env** for repeats triggered by your playing. On a held Tape loop, hold Capture to overdub (or click **Hold overdub** in the browser).
+Try **Tape** for speed and direction changes, **Stretch** for slowing or repeating a slice, or **Env** for repeats triggered by your playing. On a held Tape or Stretch loop, hold **Capture** to overdub. Enable **LATCH** on the DIP Switches page to start and stop overdubbing with separate holds.
 
 ## Installing on a pedal
 

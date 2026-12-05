@@ -267,6 +267,30 @@ static void test_overdub_gesture(void)
     assert(!state.params.frozen && !state.params.overdub);
 }
 
+static void test_stretch_latch(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    state.params.shared_clock = 1;
+    state.params.loop_mode = DR_LOOP_STRETCH;
+    press(&state, DC_RIGHT);
+    for (unsigned i = 0; i < DC_DUB_HOLD + 20; i++) dc_tick(&state, 1u << DC_RIGHT, 0);
+    assert(state.params.overdub);
+    for (unsigned i = 0; i < 11; i++) dc_tick(&state, 0, 0);
+    assert(!state.params.overdub && state.params.frozen);
+    state.view = DC_DIPS_VIEW;
+    press(&state, DC_PUSH);
+    assert(state.latch);
+    for (unsigned pass = 0; pass < 3; pass++) {
+        for (unsigned i = 0; i < 2u * DC_DUB_HOLD; i++) dc_tick(&state, 1u << DC_RIGHT, 0);
+        for (unsigned i = 0; i < 11; i++) dc_tick(&state, 0, 0);
+        assert(state.params.overdub == !(pass & 1u));
+        assert(state.params.frozen);
+    }
+    press(&state, DC_RIGHT);
+    assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
+}
+
 static void test_direct_panel(void)
 {
     dc_state state;
@@ -332,6 +356,7 @@ int main(void)
 {
     dr_init(&engine);
     test_overdub_gesture();
+    test_stretch_latch();
     dc_state state;
     dc_init(&state, engine.params);
     press(&state, DC_RIGHT);

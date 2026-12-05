@@ -78,6 +78,7 @@ typedef struct {
 } dr_engine;
 
 void dr_init(dr_engine *engine);
+int dr_can_overdub(const dr_params *p);
 void dr_configure(dr_engine *engine, dr_params params);
 int16_t dr_process(dr_engine *engine, int16_t input);
 uint32_t dr_envelope(const dr_grain *grain);

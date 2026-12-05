@@ -33,6 +33,51 @@ test("virtual FX and CAB LEDs read the firmware snapshot, not shortcut presses",
   assert.equal(step(1 << 6), 2); // CAB focus does not change the loop LED.
 });
 
+test("browser Stretch overdub latches across a clock change and stops on the next hold", () => {
+  const rate = 48000;
+  const worklet = makeWorklet(rate);
+  const input = new Float32Array(128);
+  const output = new Float32Array(128);
+  const send = (data) => worklet.port.onmessage({data});
+  const run = (seconds) => {
+    for (let i = 0; i < seconds * rate / 128; i++)
+      worklet.process([[input]], [[output]]);
+  };
+  const button = (key, seconds = 0.04) => {
+    send({key, down: true});
+    run(seconds);
+    send({key, down: false});
+    run(0.04);
+  };
+  button(7); // Wet off for the seed capture.
+  run(0.4);
+  button(8);
+  button(0); // Switches.
+  send({steps: 2});
+  run(0.04);
+  button(9);
+  send({steps: -1}); // Tape to Stretch, keeping the held loop.
+  run(0.04);
+  button(9);
+  assert.equal(worklet.core.emu_dub_status(), 1);
+  button(0); // DIPs.
+  button(9); // LATCH on.
+  button(8, 0.55);
+  assert.equal(worklet.core.emu_dub_status(), 2);
+  button(0); // Advanced.
+  button(0); // Performance.
+  button(6);
+  send({steps: 1}); // Move forward instead of holding at noon.
+  run(0.04);
+  button(5);
+  send({steps: -2});
+  run(0.4);
+  assert.equal(worklet.core.emu_dub_status(), 2);
+  button(8, 0.55);
+  assert.equal(worklet.core.emu_dub_status(), 1);
+  assert.equal(worklet.core.emu_hold(), 1);
+});
+
 test("held PCM restores audibly; released and malformed loops do not", () => {
   const core = new WebAssembly.Instance(module).exports;
   core.emu_init();

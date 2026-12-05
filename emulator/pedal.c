@@ -63,7 +63,7 @@ uint32_t emu_hold(void) { return state.panel.params.frozen; }
 uint32_t emu_dub_status(void)
 {
     return engine.params.overdub ? 2u :
-        state.panel.params.frozen && engine.valid && engine.params.loop_mode == DR_LOOP_TAPE ? 1u : 0u;
+        engine.valid && dr_can_overdub(&state.panel.params) ? 1u : 0u;
 }
 
 uint32_t emu_rate(void) { return DR_CODEC_RATE; }

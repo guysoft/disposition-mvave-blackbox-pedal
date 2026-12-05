@@ -58,7 +58,7 @@ The shared Grains capture is dry; live grains run before the wet mix. Shared
 Tape, Stretch and Env capture the live dry/wet blend at the recording tick,
 before codec interpolation and MASTER. Wet off and bypass record dry.
 The held loop can feed Wet through the route selector, but only Listening
-prints effects; Tape overdub use clean input. Grain birth spacing and new
+prints effects; Tape and Stretch overdub use clean input. Grain birth spacing and new
 grain lengths use the current tick rate. Neither path adds a sample allocation.
 
 Env plans its next slice move before the final interpolation, aiming either
@@ -69,6 +69,13 @@ The second pair starts midway between the primary anchors, and ramps out
 at noon and full clockwise. At noon a fixed slice repeats with a short
 crossfade; at maximum the primary reads align for normal playback.
 LENGTH changes take effect at the next primary grain boundary.
+Stretch overdub writes once per crossed PCM boundary along the louder
+primary read head, not into every overlapping grain. CLOCK changes that
+head's local read/write rate without moving the recorded PCM or writing
+across a jump. As with the reference, a layer can land in unexpected places
+when stretched. The panel's LATCH setting defaults off and clears active
+overdub when disabled or when the loop is released. It currently affects
+Capture only; the Wet hold function is not implemented.
 
 Audio channel events are acknowledged before rendering and paired. Software
 half tracking uses RX sentinels/cadence checks and stops on ambiguity instead

@@ -118,17 +118,19 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         else s->params.wet_off ^= 1u;
     }
     const uint16_t right = 1u << DC_RIGHT;
-    int tapped = 0;
+    int tapped = 0, held = 0;
     if (pressed & right) s->right_hold = 0;
     if (s->stable & right) {
-        if (s->right_hold < DC_DUB_HOLD) s->right_hold++;
+        if (s->right_hold < DC_DUB_HOLD) held = ++s->right_hold == DC_DUB_HOLD;
     } else if ((old & right) && s->right_hold < DC_DUB_HOLD) {
         s->params.frozen ^= 1u;
         tapped = 1;
     }
-    uint8_t dub = !s->passthrough && s->params.shared_clock &&
-                  s->params.loop_mode == DR_LOOP_TAPE && s->params.frozen &&
-                  ((s->stable & right) ? s->right_hold == DC_DUB_HOLD : (raw & DC_VIRTUAL_DUB) != 0);
+    int eligible = !s->passthrough && dr_can_overdub(&s->params);
+    if (!eligible || !s->latch) s->overdub_latched = 0;
+    else if (held) s->overdub_latched ^= 1u;
+    uint8_t dub = eligible && (s->latch ? s->overdub_latched :
+                  (s->stable & right) ? s->right_hold == DC_DUB_HOLD : (raw & DC_VIRTUAL_DUB) != 0);
     int changed = tapped || dub != s->params.overdub;
     s->params.overdub = dub;
     if (pressed & (1u << DC_HOME)) {
@@ -143,7 +145,13 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         s->view = (uint8_t)((s->view + 1u) % DC_VIEWS);
         if (previous >= DC_SWITCHES_VIEW || s->view >= DC_SWITCHES_VIEW) return 1;
     }
-    if (s->view == DC_DIPS_VIEW) return pressed != 0 || changed;
+    if (s->view == DC_DIPS_VIEW) {
+        if (!s->passthrough && (pressed & (1u << DC_PUSH))) {
+            s->latch ^= 1u;
+            s->overdub_latched = s->params.overdub = 0;
+        }
+        return pressed != 0 || changed;
+    }
     if (s->view == DC_SWITCHES_VIEW) {
         uint8_t *row = &s->switch_row;
         int32_t last = DC_SWITCH_ROWS - 1;

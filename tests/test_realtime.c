@@ -504,6 +504,59 @@ static void test_tape_overdub(void)
     assert(!memcmp(engine.memory, same.memory, engine.valid * sizeof(engine.memory[0])));
 }
 
+static void test_stretch_overdub(void)
+{
+    for (unsigned wet = 0; wet < 2; wet++) {
+        dr_engine *e = wet ? &same : &engine;
+        dr_init(e);
+        dr_audio path = {0};
+        dr_params p = e->params;
+        p.shared_clock = p.wet_off = 1;
+        p.loop_mode = DR_LOOP_STRETCH;
+        p.loop_modify = 1;
+        p.wet_mode = DR_WET_REVERB;
+        p.routing = DR_ROUTE_BOTH;
+        dr_configure(e, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+            dr_audio_sample(&path, e, 4096 * 256, 32768, 1);
+        uint32_t valid = e->valid, write = e->write;
+        p.frozen = 1;
+        dr_configure(e, p);
+        for (unsigned i = 0; i < DR_CODEC_RATE / 4u; i++)
+            dr_audio_sample(&path, e, 0, 32768, 1);
+        p.tape_clock -= 2; /* Half rate. The old capture stays put. */
+        p.overdub = 1;
+        p.wet_off = !wet;
+        dr_configure(e, p);
+        assert(e->params.overdub);
+        for (unsigned i = 0; i < DR_CODEC_RATE / 2u; i++) {
+            uint32_t rate = dr_tape_rates[p.tape_clock];
+            dr_audio_sample(&path, e, 8192 * 256, 32768, 1);
+            uint32_t phase = e->tape_phase;
+            if (phase % DR_CODEC_RATE + rate >= DR_CODEC_RATE) {
+                uint32_t cell = (phase / DR_CODEC_RATE + 1u) % valid;
+                assert(e->memory[cell] >= 4096);
+            }
+        }
+        unsigned changed = 0;
+        for (unsigned i = 0; i < valid; i++) {
+            assert(e->memory[i] >= 4096 && e->memory[i] <= 16384);
+            changed += e->memory[i] != 4096;
+        }
+        assert(changed > 100 && changed <= dr_tape_rates[p.tape_clock] / 2u + 20u);
+        p.overdub = 0;
+        p.loop_modify = 16;
+        dr_configure(e, p);
+        uint32_t sum = 0;
+        for (unsigned i = 0; i < valid; i++) sum += (uint32_t)e->memory[i];
+        for (unsigned i = 0; i < DR_CODEC_RATE; i++)
+            dr_audio_sample(&path, e, -8192 * 256, 32768, 1);
+        for (unsigned i = 0; i < valid; i++) sum -= (uint32_t)e->memory[i];
+        assert(!sum && e->valid == valid && e->write == write && e->params.frozen);
+    }
+    assert(!memcmp(engine.memory, same.memory, sizeof engine.memory));
+}
+
 static void test_stretch_grains(void)
 {
     dr_init(&engine);
@@ -1021,6 +1074,7 @@ int main(void)
     test_slice_modes();
     test_slice_seams();
     test_stretch_grains();
+    test_stretch_overdub();
     test_stretch_progression();
     test_stretch_unity();
     test_tape_overdub();

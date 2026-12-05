@@ -429,7 +429,14 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         pv_text(pixels, 164, 8, dips ? "DIP SWITCHES" : "SWITCHES", 1, col_vio);
         pv_rect(pixels, 8, 18, 224, 1, col_dim);
         if (picker) pv_picker(pixels, panel);
-        else if (dips) pv_text(pixels, 12, 104, "NOT IMPLEMENTED YET", 2, col_amb);
+        else if (dips && passthrough) pv_text(pixels, 12, 104, "NOT IMPLEMENTED YET", 2, col_amb);
+        else if (dips) {
+            pv_rect(pixels, 8, 25, 224, 30, 0x2129);
+            pv_text(pixels, 15, 29, "LATCH", 1, col_ink);
+            pv_text(pixels, 160, 29, panel->latch ? "ON" : "OFF", 1, col_mint);
+            pv_text(pixels, 15, 42, "HOLD CAPTURE TO START / STOP", 1, col_dim);
+            pv_text(pixels, 8, 206, "PRESS PARA TO TOGGLE", 1, col_dim);
+        }
         else pv_switches(pixels, panel, passthrough);
         pv_rect(pixels, 8, 198, 224, 1, col_dim);
         if (!dips) pv_text(pixels, 8, 206, picker ? "PARA TURN CHOOSE / PRESS APPLY" :

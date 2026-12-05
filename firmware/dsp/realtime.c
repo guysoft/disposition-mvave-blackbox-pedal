@@ -133,8 +133,7 @@ void dr_configure(dr_engine *engine, dr_params p)
         engine->stretch_mid_started = 0;
     }
     dr_tape_configure(engine, &p);
-    p.overdub = p.overdub && engine->tape_rising && p.shared_clock && !p.bypass &&
-                p.loop_mode == DR_LOOP_TAPE && engine->tape_span;
+    p.overdub = p.overdub && engine->tape_rising && dr_can_overdub(&p) && engine->tape_span;
     if (!p.overdub) engine->dub_level = 0;
     if (p.frozen && engine->params.loop_mode != p.loop_mode && p.loop_mode == DR_LOOP_TAPE && engine->tape_span)
         engine->tape_phase = (engine->slice_start * DR_CODEC_RATE) % engine->tape_span;
@@ -601,12 +600,18 @@ static int dr_clock_input(uint32_t *phase, int32_t *sum, uint32_t rate, int16_t 
     return 1;
 }
 
-static void dr_tape_dub(dr_engine *e, uint32_t oldest, uint32_t index, uint32_t frac, int16_t input)
+int dr_can_overdub(const dr_params *p)
+{
+    return p->frozen && p->shared_clock && !p->bypass &&
+           (p->loop_mode == DR_LOOP_TAPE || p->loop_mode == DR_LOOP_STRETCH);
+}
+
+static void dr_tape_dub(dr_engine *e, uint32_t oldest, uint32_t phase,
+                        uint32_t length, int32_t step, int16_t input)
 {
     if (e->dub_level < DR_TAPE_RAMP) e->dub_level++;
-    int32_t step = e->tape_step;
+    uint32_t index = phase / DR_CODEC_RATE, frac = phase % DR_CODEC_RATE;
     uint32_t distance = (uint32_t)(step < 0 ? -step : step);
-    uint32_t length = e->tape_span / DR_CODEC_RATE;
     uint32_t boundary = step < 0 ? frac : DR_CODEC_RATE - frac;
     /* Visit each crossed PCM position once, including at reverse/wrap
      * and when the head skips positions at higher playback rates. */
@@ -774,8 +779,16 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
         return 0;
     }
     uint32_t oldest = (e->write - e->valid) & DR_MASK;
-    if (e->params.loop_mode == DR_LOOP_STRETCH)
-        return dr_soft_stretch(e, oldest) * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
+    if (e->params.loop_mode == DR_LOOP_STRETCH) {
+        int32_t value = dr_soft_stretch(e, oldest);
+        /* Follow the louder primary read head, one local forward step at
+         * a time. Do not write across a jump or stamp into all four grains. */
+        if (e->params.overdub)
+            dr_tape_dub(e, oldest, e->tape_phase, e->valid,
+                        dr_tape_rates[e->params.tape_clock], (int16_t)(input / 256));
+        e->dub_previous = (int16_t)(input / 256);
+        return value * (int32_t)e->tape_level / (int32_t)DR_TAPE_RAMP;
+    }
     if (e->params.loop_mode == DR_LOOP_ENV) {
         uint32_t size = (e->valid * e->params.slice_length + 99u) / 100u;
         uint32_t span = size * DR_CODEC_RATE;
@@ -809,7 +822,9 @@ static int32_t dr_tape_play(dr_engine *e, int32_t input)
     uint32_t next = e->tape_phase - frac + DR_CODEC_RATE == e->tape_span ? 0 : index + 1u;
     int32_t a = e->memory[(oldest + index) & DR_MASK];
     int32_t b = e->memory[(oldest + next) & DR_MASK];
-    if (e->params.overdub) dr_tape_dub(e, oldest, index, frac, (int16_t)(input / 256));
+    if (e->params.overdub)
+        dr_tape_dub(e, oldest, e->tape_phase, e->tape_span / DR_CODEC_RATE,
+                    e->tape_step, (int16_t)(input / 256));
     e->dub_previous = (int16_t)(input / 256);
     int32_t phase = (int32_t)e->tape_phase + e->tape_step;
     if (phase < 0 || phase >= (int32_t)e->tape_span) {

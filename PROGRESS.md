@@ -1,5 +1,18 @@
 # Progress
 
+## Stretch overdub and LATCH
+
+- Shared Tape and Stretch accept clean-input overdubs on a held loop,
+  following the reference manual pp. 30–31. Stretch writes along one
+  primary grain, rather than duplicating input across all overlapping reads.
+- DIP Switches → LATCH (p. 45) starts and stops overdub on successive holds
+  of Capture. Default is off. Wet freeze is not implemented, so LATCH does
+  not yet affect Wet. MISO/SPREAD and physical stereo testing are separate.
+- Host/browser tests exercise layering after a clock change, identical
+  capture PCM with Wet on and off, and the browser hold gesture across a
+  clock change. Sanitizers and the offline V17 granular build pass.
+  Not deployed or flashed.
+
 ## Stretch scan and overlap audition
 
 - Replaced the old 16× crawl immediately off noon with usable 4×, 2×,
