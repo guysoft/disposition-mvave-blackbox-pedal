@@ -144,9 +144,12 @@ void fm1_alnk0_irq(void)
         int32_t raw = dr_rj24((uint32_t)rx[base + frame * 2u]);
         uint32_t magnitude = (uint32_t)(raw < 0 ? -raw : raw);
         if (magnitude > input_peak) input_peak = magnitude;
-        int32_t output = dr_audio_sample(&audio_path, &engine, raw, control.gain, DP_GRANULAR);
-        tx[base + frame * 2u] = tx[base + frame * 2u + 1u] = output;
-        magnitude = (uint32_t)(output < 0 ? -output : output);
+        dr_frame output = dr_audio_frame(&audio_path, &engine, raw, control.gain, DP_GRANULAR);
+        tx[base + frame * 2u] = output.left;
+        tx[base + frame * 2u + 1u] = output.right;
+        magnitude = (uint32_t)(output.left < 0 ? -output.left : output.left);
+        if (magnitude > output_peak) output_peak = magnitude;
+        magnitude = (uint32_t)(output.right < 0 ? -output.right : output.right);
         if (magnitude > output_peak) output_peak = magnitude;
     }
     rx[base + DA_WORDS - 1u] = (int32_t)DA_SENTINEL;

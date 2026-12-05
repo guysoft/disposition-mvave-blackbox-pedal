@@ -33,6 +33,16 @@ test("virtual FX and CAB LEDs read the firmware snapshot, not shortcut presses",
   assert.equal(step(1 << 6), 2); // CAB focus does not change the loop LED.
 });
 
+test("browser sends the same nonzero signal to both outputs by default", () => {
+  const worklet = makeWorklet(48000);
+  const left = new Float32Array(128), right = new Float32Array(128);
+  for (let block = 0; block < 20; block++) {
+    worklet.process([[]], [[left, right]]);
+    assert.deepEqual(left, right);
+  }
+  assert.ok(left.some((value) => value !== 0));
+});
+
 test("browser Stretch overdub latches across a clock change and stops on the next hold", () => {
   const rate = 48000;
   const worklet = makeWorklet(rate);

@@ -68,6 +68,7 @@ class Disposition extends AudioWorkletProcessor {
     this.state = new Uint8Array(this.core.memory.buffer, this.core.emu_state(),
       this.core.emu_state_size());
     this.phase = this.frame = this.steps = this.lastInput = this.last = this.next = 0;
+    this.lastRight = this.nextRight = 0;
     this.source = "pluck";
     this.sourceStart = 0;
     this.snapshotAt = 0;
@@ -116,7 +117,7 @@ class Disposition extends AudioWorkletProcessor {
 
   process(inputs, outputs) {
     const input = inputs[0][0];
-    const out = outputs[0][0];
+    const [out, right] = outputs[0];
     if (!out) return true;
     for (let i = 0; i < out.length; i++) {
       const current = input?.[i] ?? 0;
@@ -129,15 +130,18 @@ class Disposition extends AudioWorkletProcessor {
         const tick = this.core.emu_tick_due();
         if (tick) this.keys = this.tick();
         this.last = this.next;
+        this.lastRight = this.nextRight;
         this.next = this.core.emu_sample(
           Math.round(Math.max(-1, Math.min(0.99999988, x)) * 8388608), this.keys || 0,
           tick ? Math.max(-128, Math.min(128, this.steps)) : 0) / 8388608;
+        this.nextRight = this.core.emu_sample_right() / 8388608;
         if (tick) this.steps = 0;
         this.frame++;
       }
       this.lastInput = current;
       // One engine sample of delay permits interpolation without look-ahead.
       out[i] = this.last + (this.next - this.last) * this.phase / sampleRate;
+      if (right) right[i] = this.lastRight + (this.nextRight - this.lastRight) * this.phase / sampleRate;
     }
     if (this.frame >= this.snapshotAt) {
       this.snapshotAt = this.frame + Math.round(this.rate * 0.12);

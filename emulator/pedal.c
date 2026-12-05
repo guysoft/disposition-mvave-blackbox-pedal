@@ -91,6 +91,11 @@ void emu_init(void)
     pulse_start = 0u - 310u;
 }
 
+static int32_t sample_right;
+
+/* Right channel of the last emu_sample call; does not advance the engine. */
+int32_t emu_sample_right(void) { return sample_right; }
+
 int32_t emu_sample(int32_t input, uint16_t keys, int32_t steps)
 {
     phase += 1000u;
@@ -111,7 +116,9 @@ int32_t emu_sample(int32_t input, uint16_t keys, int32_t steps)
     }
     uint32_t magnitude = input < 0 ? 0u - (uint32_t)input : (uint32_t)input;
     if (magnitude > peak) peak = magnitude;
-    return dr_audio_sample(&audio, &engine, input, 32768, 1);
+    dr_frame output = dr_audio_frame(&audio, &engine, input, 32768, 1);
+    sample_right = output.right;
+    return output.left;
 }
 
 /* True when the next sample consumes encoder steps. */

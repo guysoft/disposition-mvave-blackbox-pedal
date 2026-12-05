@@ -12,7 +12,7 @@ EMU_ASSETS = emulator/index.html emulator/style.css emulator/app.js emulator/wor
 EMU_EXPORTS = emu_rate emu_state_size emu_state emu_view emu_init emu_sample emu_tick_due emu_snapshot emu_draw
 EMU_EXPORTS += emu_loop emu_loop_capacity emu_loop_save emu_loop_restore emu_hold
 EMU_EXPORTS += emu_dub_status
-EMU_EXPORTS += emu_leds
+EMU_EXPORTS += emu_leds emu_sample_right
 comma := ,
 
 .PHONY: all test demo serve sanitize firmware target-demo emulator test-emulator

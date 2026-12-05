@@ -94,6 +94,9 @@ typedef struct {
     uint16_t route_input, route_loop;
     uint8_t shared;
 } dr_audio;
+typedef struct { int32_t left, right; } dr_frame;
+dr_frame dr_audio_frame(dr_audio *audio, dr_engine *engine, int32_t input,
+                        uint32_t gain, int granular);
 int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                         uint32_t gain, int granular);
 #endif

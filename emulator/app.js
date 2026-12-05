@@ -150,7 +150,7 @@ start.addEventListener("click", async () => {
     if (!module) throw new Error("The simulator failed to load.");
     await audio.audioWorklet.addModule("worklet.js");
     node = new AudioWorkletNode(audio, "disposition", {
-      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
       channelCount: 1, channelCountMode: "explicit",
       processorOptions: {module, savedLoop: loadLoop()}
     });

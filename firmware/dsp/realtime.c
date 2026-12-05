@@ -888,7 +888,7 @@ static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry,
     return tail;
 }
 
-int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
+dr_frame dr_audio_frame(dr_audio *audio, dr_engine *engine, int32_t input,
                         uint32_t gain, int granular)
 {
     input = dr_limit(input, -8388608, 8388607);
@@ -951,7 +951,8 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
                 }
                 output = dr_mix24(input, dry) + wet * 256;
             }
-            return dr_gain24(output, gain);
+            output = dr_gain24(output, gain);
+            return (dr_frame){output, output};
         }
         static const int32_t taps[7] = {-1024, 0, 9216, 16384, 9216, 0, -1024};
         audio->history[audio->at] = (int16_t)(input / 256);
@@ -983,5 +984,12 @@ int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
         }
         audio->phase ^= 1u;
     }
-    return dr_gain24(output, gain);
+    output = dr_gain24(output, gain);
+    return (dr_frame){output, output};
+}
+
+int32_t dr_audio_sample(dr_audio *audio, dr_engine *engine, int32_t input,
+                        uint32_t gain, int granular)
+{
+    return dr_audio_frame(audio, engine, input, gain, granular).left;
 }
