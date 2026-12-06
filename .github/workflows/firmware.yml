@@ -116,9 +116,9 @@ jobs:
           python-version: "3.12"
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+          install: git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
       - name: Fetch pinned DPF
         shell: msys2 {0}
         run: sh tools/fetch_dpf.sh
@@ -137,7 +137,7 @@ jobs:
           retention-days: 14
 
   plugins-macos:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
     env:
       VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-ci' }}
