@@ -28,10 +28,21 @@ pre-release. It never opens or writes a pedal.
    `RELEASE-SOURCE.json` and `RELEASE-NOTES.md`. CI attaches the passthrough
    pilot image to the workflow run's build logs instead of the release.
 
-3. Optionally refresh the browser installer pin (`installer/check.js`) with the
+3. Build the desktop plugins locally and check the archive:
+
+   ```sh
+   make plugin
+   make plugin-release VERSION=v0.5.0
+   ```
+
+   CI builds the Linux, Windows x64 and macOS universal archives on their own
+   runners and attaches them to the same tagged release. They need no pedal
+   toolchain or donor firmware.
+
+4. Optionally refresh the browser installer pin (`installer/check.js`) with the
    granular package hash and source hash printed above, then commit.
 
-4. Tag and push:
+5. Tag and push:
 
    ```sh
    git tag v0.4.0

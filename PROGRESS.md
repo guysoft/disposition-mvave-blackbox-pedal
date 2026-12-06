@@ -1,5 +1,18 @@
 # Progress
 
+## Desktop plugins (VST3 / CLAP / LV2)
+
+- The pedal engine now builds as DPF plugins for Linux, Windows and macOS from
+  the same realtime.c/controls.c sources. A NanoVG panel drives the shared
+  control state (knobs, mode selectors, DIPs, capture/overdub footswitches and
+  the layered-loop alert); the DSP maps the host parameters onto dr_params and
+  resamples the fixed engine like the browser worklet.
+- CI builds Linux (VST3/CLAP/LV2), Windows x64 (MinGW/MSYS2) and macOS universal
+  and attaches the archives to tagged releases. The Linux VST3 passed pluginval
+  1.0.4 at strictness 5 (44.1/48 kHz, editor, state and automation tests) on
+  this host. Windows and macOS builds are CI-tested only; no DAW auditioned
+  them yet. Nothing was flashed.
+
 ## Releases ship the product profile only
 
 - The GitHub release pipeline still builds and determinism-checks both V17

@@ -18,6 +18,16 @@ Try **Tape** for speed and direction changes, **Stretch** for slowing or repeati
 
 Once you start overdubbing a loop, tapping **Capture** to release it opens a full-screen warning. The loop keeps playing. Press the **left footswitch (YES)** to resume listening and replace it, or the **right footswitch (NO)** to keep it. No answer within three seconds keeps it too.
 
+## Desktop plugin (VST3 / CLAP / LV2)
+
+The same engine runs as a DAW plugin on Linux, Windows and macOS. Download the
+archive for your platform from the
+[releases](https://github.com/guysoft/disposition-mvave-blackbox-pedal/releases):
+VST3 and CLAP for most hosts, LV2 for Ardour and other Linux hosts. Copy the
+bundles into your plugin folders — the archive's `README.txt` lists the paths.
+The plugin is unsigned on macOS; allow it after the first host scan. No pedal is
+required.
+
 For stereo Stretch, turn **MISO** and **SPREAD** on under **DIP Switches**. Start with Wet off or routed to **Input** only. The held loop pans as you play over it; your guitar stays centered. **CLOCK** and the loop-side **MODIFY** change the pan speed.
 
 ## Installing on a pedal

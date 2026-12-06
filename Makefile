@@ -19,7 +19,7 @@ EMU_EXPORTS += emu_dub_status emu_confirm
 EMU_EXPORTS += emu_leds emu_sample_right
 comma := ,
 
-.PHONY: all setup test demo serve sanitize firmware release target-demo emulator test-emulator
+.PHONY: all setup test demo serve sanitize firmware release plugin target-demo emulator test-emulator
 all: build/render
 
 build:
@@ -69,8 +69,14 @@ setup:
 	$(UV) sync --frozen
 firmware:
 	$(PYTHON) tools/build_firmware.py --toolchain "$(TOOLCHAIN)" --stock "$(STOCK)" --mode "$(MODE)" --version "$(VERSION)"
+plugin:
+	sh tools/fetch_dpf.sh
+	cmake -S plugin -B build/plugin -DDPF_PATH="$(CURDIR)/artifacts/dpf" -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/plugin -j
 release:
 	$(PYTHON) tools/release.py --version "$(VERSION)" --output artifacts/release
+plugin-release:
+	$(PYTHON) tools/package_plugin.py --platform linux --version "$(VERSION)" --build-dir build/plugin --output artifacts/plugin
 
 target-demo: build/render-target | artifacts
 	./build/render-target artifacts/target-demo.wav artifacts/target-screen.ppm
