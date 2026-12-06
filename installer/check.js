@@ -3,11 +3,11 @@ const STATUS = 0x60;
 const SOURCE = 0x62;
 const LEVELS = 0x64;
 export const maxPackageBytes = 2 * 1024 * 1024;
-const packageHash = "5758c3ebc48156b5f850f61c24157f3676a9affa15d429d9f91a875576778b90";
+const packageHash = "c16233f0b75be67393b2f543394269e2208d466a22eecf04d7665f27492c4559";
 export const latest = {
-  version: "v0.4.1",
-  sha256: "c16233f0b75be67393b2f543394269e2208d466a22eecf04d7665f27492c4559",
-  source: "a6b25d9ea210b42d0872439141a3452f6f19a870d604241f8d3265043fe76fcf",
+  version: "v0.5.0",
+  sha256: "d3bb7a95c53b08f8a93e5c8cbafd6991acca3bdefbdb41c4d40d3efd74d02658",
+  source: "88608aef7b2b480967c74b6ba37da6335362c5d5a4105dda5c73448d5c39076e",
 };
 
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
