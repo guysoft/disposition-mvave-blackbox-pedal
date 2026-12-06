@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODES = ("passthrough", "granular")
+MODES = ("granular",)  # Releases ship the product profile only.
 
 
 def digest(data):

@@ -2,12 +2,15 @@
 
 ## Scope
 
-Two experimental **installable-format** packages, not hardware-qualified builds:
+Two experimental **build profiles**, not hardware-qualified builds:
 
-- `passthrough`: full-rate left guitar input to both digital outputs, controlled
-  by physical MASTER. First hardware pilot must use this.
-- `granular`: fixed-point capture/grain/space engine plus the same board/USB/UI
-  support. First qualify passthrough; never silently switch modes as a fallback.
+- `granular` (release profile): fixed-point capture/grain/space engine plus the
+  board/USB/UI support. This is the only package attached to releases.
+- `passthrough` (pilot/diagnostic profile): full-rate left guitar input to both
+  digital outputs, controlled by physical MASTER, with no DSP or USB audio.
+  The first hardware pilot and any fault isolation must use it. CI still builds
+  and determinism-checks it and keeps it in the run's build logs; it is not a
+  release asset. Never silently switch profiles as a fallback.
 
 No Disposition package has been flashed. No automatic-session arming or recovery
 has been authorized. The sibling synth is left unchanged.

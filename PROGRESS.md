@@ -1,5 +1,16 @@
 # Progress
 
+## Releases ship the product profile only
+
+- The GitHub release pipeline still builds and determinism-checks both V17
+  profiles, but only the granular package, its manifest/checksums/loader
+  log, the corresponding source and notes are attached. The passthrough
+  pilot/diagnostic image stays in the workflow run's build logs (and is
+  available through `make firmware MODE=passthrough`) so the first-flash
+  and fault-isolation gate is preserved without a second download.
+- Host suite and sanitizers pass; the release assembly and deterministic
+  rebuilds are verified locally and in CI.
+
 ## Full-screen confirmation for layered loops
 
 - User-approved deviation from the reference manual's immediate return to
@@ -55,8 +66,14 @@
 - Supervised V17 install of build `0a305faf3d42558c` passed. Boot observation
   reported no faults, late audio blocks or LCD timeouts. Linux enumerated
   both streams and passed a short simultaneous 44.1 kHz stereo PCM16 test
-  with MASTER down. Non-silent effects, stereo separation and sustained
+  with MASTER down. A subsequent quiet 997 Hz left-only USB send came back
+  on both recording channels as expected for the mono input path, with no
+  ALSA stream warnings. Held-loop playback, SPREAD separation, and sustained
   streaming under load still need testing.
+- The pedal reports `Disposition` as its USB product name, and ALSA uses it.
+  PipeWire on the test host prefers the USB database name for test ID
+  `1209:0001` (`pid.codes Test PID`). A registered project PID is the next
+  step for distribution; displayed names are ultimately host-controlled.
 
 ## Mono-in/stereo-out Stretch
 

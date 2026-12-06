@@ -32,7 +32,7 @@ jobs:
         run: command -v wasm-ld || { sudo apt-get update && sudo apt-get install -y lld; }
       - name: Host tests (never opens a device)
         run: make test PYTHON=.venv/bin/python
-      - name: Build both profiles and verify deterministic V17 rebuilds
+      - name: Build the pilot and product profiles; verify deterministic rebuilds
         shell: bash
         env:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-ci' }}
@@ -45,6 +45,13 @@ jobs:
             make firmware MODE="$mode" VERSION="$VERSION" > "artifacts/logs/$mode-rebuild.log" 2>&1
             cmp "artifacts/logs/$mode-first.fwsc" "$package"
             rm "artifacts/logs/$mode-first.fwsc"
+            if [[ "$mode" == passthrough ]]; then
+              mkdir -p artifacts/logs/pilot
+              cp "$(dirname "$package")/disposition-v17-passthrough-960.fwsc" artifacts/logs/pilot/
+              cp "$(dirname "$package")/manifest.json" artifacts/logs/pilot/passthrough.manifest.json
+              cp "$(dirname "$package")/SHA256SUMS" artifacts/logs/pilot/passthrough.SHA256SUMS
+              cp "$(dirname "$package")/loader-test.log" artifacts/logs/pilot/passthrough.loader-test.log
+            fi
           done
       - name: Assemble firmware, corresponding source and release notes
         env:

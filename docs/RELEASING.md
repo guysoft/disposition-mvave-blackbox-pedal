@@ -14,17 +14,19 @@ pre-release. It never opens or writes a pedal.
    make test PYTHON=.venv/bin/python
    ```
 
-2. Build and inspect both profiles (passthrough first, then granular):
+2. Build and inspect the product profile; the passthrough pilot image is
+   built and compared too but is not shipped:
 
    ```sh
-   make firmware MODE=passthrough VERSION=v0.4.0
-   make firmware MODE=granular VERSION=v0.4.0
-   make release VERSION=v0.4.0
+   make firmware MODE=passthrough VERSION=v0.4.1
+   make firmware MODE=granular VERSION=v0.4.1
+   make release VERSION=v0.4.1
    ```
 
-   `artifacts/release/` then holds both `.fwsc` packages, per-profile
-   manifests/checksums/loader logs, the corresponding source tarball,
-   `RELEASE-SOURCE.json` and `RELEASE-NOTES.md`.
+   `artifacts/release/` then holds the granular `.fwsc`, its
+   manifest/checksums/loader log, the corresponding source tarball,
+   `RELEASE-SOURCE.json` and `RELEASE-NOTES.md`. CI attaches the passthrough
+   pilot image to the workflow run's build logs instead of the release.
 
 3. Optionally refresh the browser installer pin (`installer/check.js`) with the
    granular package hash and source hash printed above, then commit.
