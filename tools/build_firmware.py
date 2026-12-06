@@ -137,7 +137,7 @@ def run(command):
     return result.stdout
 
 
-def build(toolchain, stock_path, mode):
+def build(toolchain, stock_path, mode, version="0.1.0-dev"):
     if mode not in ("passthrough", "granular"):
         raise ValueError("unsupported mode")
     imported = verify_import()
@@ -256,7 +256,7 @@ def build(toolchain, stock_path, mode):
     if source_fingerprint() != source:
         raise ValueError("source changed during build; package not qualified")
     manifest = {
-        "project": "Disposition", "version": "0.1.0-dev", "board": PROFILE, "mode": mode,
+        "project": "Disposition", "version": version, "board": PROFILE, "mode": mode,
         "product": "BlackBox_960", "loader_product": "ota-BlackBox_960",
         "source_sha256": source, "platform_revision": imported["revision"],
         "bsp_revision": imported["bsp_revision"], "stock_sha256": sha(stock),
@@ -285,9 +285,10 @@ def main():
     parser.add_argument("--toolchain", type=Path, required=True)
     parser.add_argument("--stock", type=Path, required=True, help="exact pinned official V17 package")
     parser.add_argument("--mode", choices=["passthrough", "granular"], default="passthrough")
+    parser.add_argument("--version", default="0.1.0-dev", help="release tag recorded in the manifest")
     args = parser.parse_args()
     try:
-        build(args.toolchain.resolve(), args.stock.resolve(), args.mode)
+        build(args.toolchain.resolve(), args.stock.resolve(), args.mode, args.version)
     except (OSError, ValueError, KeyError, ImportError) as error:
         parser.exit(2, f"REFUSED: {error}\n")
 

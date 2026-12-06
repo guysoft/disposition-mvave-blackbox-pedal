@@ -4,6 +4,10 @@ CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror -pedantic
 CPPFLAGS += -Ifirmware/dsp
 LDLIBS += -lm
 SCENE ?= stretch
+TOOLCHAIN ?= artifacts/toolchain/jieli-linux-toolchains-20260730.1
+STOCK ?= artifacts/downloads/BlackBox-wayback-20250705.fwsc
+VERSION ?= 0.1.0-dev
+UV := artifacts/toolchain/uv-x86_64-unknown-linux-gnu/uv
 MODE ?= passthrough
 WASM_CC ?= clang
 EMU_SOURCES = emulator/pedal.c firmware/dsp/realtime.c firmware/pedal/controls.c firmware/ui/screen.c firmware/ui/pedal_view.c
@@ -15,7 +19,7 @@ EMU_EXPORTS += emu_dub_status emu_confirm
 EMU_EXPORTS += emu_leds emu_sample_right
 comma := ,
 
-.PHONY: all test demo serve sanitize firmware target-demo emulator test-emulator
+.PHONY: all setup test demo serve sanitize firmware release target-demo emulator test-emulator
 all: build/render
 
 build:
@@ -60,8 +64,13 @@ demo: build/render | artifacts
 serve:
 	$(PYTHON) -m http.server 8765 --bind 127.0.0.1
 
+setup:
+	python3 tools/bootstrap.py --fetch
+	$(UV) sync --frozen
 firmware:
-	$(PYTHON) tools/build_firmware.py --toolchain "$(TOOLCHAIN)" --stock "$(STOCK)" --mode "$(MODE)"
+	$(PYTHON) tools/build_firmware.py --toolchain "$(TOOLCHAIN)" --stock "$(STOCK)" --mode "$(MODE)" --version "$(VERSION)"
+release:
+	$(PYTHON) tools/release.py --version "$(VERSION)" --output artifacts/release
 
 target-demo: build/render-target | artifacts
 	./build/render-target artifacts/target-demo.wav artifacts/target-screen.ppm

@@ -1,0 +1,21 @@
+{
+  "downloads": [
+    {
+      "file": "BlackBox-wayback-20250705.fwsc",
+      "url": "https://web.archive.org/web/20250705173303id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
+      "sha256": "fa8e38dadf871c162e51b89d89a36d0117d93adca413a86516ad3f4dbaba9382"
+    },
+    {
+      "file": "jieli-linux-toolchains-20260730.1.tar.xz",
+      "url": "https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20260730.1.tar.xz",
+      "sha256": "a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd",
+      "extract": true
+    },
+    {
+      "file": "uv-0.13.9.tar.gz",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "a7fbaff2b9a271d85c1bdb540941090fd1ce011797b4abeb48e4dcd39c2471d5",
+      "extract": true
+    }
+  ]
+}
