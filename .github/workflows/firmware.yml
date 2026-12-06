@@ -185,5 +185,5 @@ jobs:
         run: |
           gh release create "$RELEASE_TAG" release/* \
             --verify-tag --prerelease \
-            --title "Disposition $RELEASE_TAG — experimental V17" \
+            --title "Disposition $RELEASE_TAG — V17 firmware and desktop plugins" \
             --notes-file release/RELEASE-NOTES.md

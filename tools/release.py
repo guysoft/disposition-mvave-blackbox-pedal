@@ -30,7 +30,7 @@ def git(*args):
 
 def notes(version, builds, source):
     lines = [
-        f"# Disposition {version} — experimental V17",
+        f"# Disposition {version} — V17 firmware and desktop plugins",
         "",
         "Independent ambient micro-looper firmware for the M-VAVE ANN BlackBox V17.",
         "Not an upstream-supported target.",
