@@ -150,7 +150,7 @@ Physical controls:
 | Control | Action |
 | --- | --- |
 | Left footswitch | Wet return on/off without stopping the loop (granular build) |
-| Right footswitch | Quick tap: toggle freeze/listening. Held ~0.5 s: overdub onto a held Tape or Stretch loop — momentary, or one hold on / one hold off with the LATCH DIP. A hold released between the two gestures changes nothing. |
+| Right footswitch | Quick tap: toggle freeze/listening (asks before releasing a layered loop). Held ~0.5 s: overdub onto a held Tape or Stretch loop — momentary, or one hold on / one hold off with the LATCH DIP. A hold released between the two gestures changes nothing. |
 | HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
 | FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay/Slip) / Mix / Size |
 | DLY / REV / CAB | Advanced: Delay / Reverb / Mix; in Delay or Slip the first two become Time / Feedback or Time / Pitch. Pedal: Verb (Modify in Delay/Slip) / Clock / Spray |
@@ -165,6 +165,13 @@ bypass gestures remain a later product decision. The **DIP Switches** page carri
 With LATCH on, overdub stays engaged until the next hold, a quick tap that
 releases the loop, or turning LATCH off; switching through Env or Legacy merely
 pauses it. Bypass is digital, not analog dry-through/true bypass.
+
+**Release confirmation:** After overdub has been engaged on a held loop,
+tapping Capture opens a full-screen warning without interrupting playback or
+changing the overdub state. The left footswitch (**YES**) releases the loop
+and resumes listening without toggling Wet. The right footswitch (**NO**),
+other panel inputs, or a three-second timeout keep the loop. A plain capture
+still releases directly.
 
 The LCD renderer uses actual grain state, an incremental peak overview and
 context help. Full frames are scheduled no faster than every 120 ms; four-row

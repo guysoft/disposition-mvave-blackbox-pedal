@@ -195,6 +195,59 @@ test("an aborted overdub hold keeps the loop; the latch survives an Env transit"
   assert.equal(worklet.core.emu_hold(), 1);
 });
 
+test("a layered loop keeps playing through the alert and releases only on Yes", () => {
+  const rate = 48000;
+  const worklet = makeWorklet(rate);
+  const output = new Float32Array(128);
+  const core = worklet.core;
+  const send = (data) => worklet.port.onmessage({data});
+  const run = (seconds) => {
+    let peak = 0;
+    for (let i = 0; i < seconds * rate / 128; i++) {
+      worklet.process([[]], [[output]]);
+      for (const value of output) peak = Math.max(peak, Math.abs(value));
+    }
+    return peak;
+  };
+  const button = (key, seconds = 0.04) => {
+    send({key, down: true});
+    run(seconds);
+    send({key, down: false});
+    run(0.04);
+  };
+  button(7); // Dry seed and playback.
+  run(0.5);
+  button(8);
+  send({source: "chord"});
+  button(8, 0.8); // Momentary overdub.
+  send({source: "silence"});
+  button(8);
+  assert.equal(core.emu_confirm(), 1);
+  assert.ok(run(0.15) > 0.01); // Only the held loop can make sound.
+  assert.equal(core.emu_hold(), 1);
+  const length = core.emu_loop_save();
+  const restored = new WebAssembly.Instance(module).exports;
+  restored.emu_init();
+  new Uint8Array(restored.memory.buffer, restored.emu_loop(), length)
+    .set(new Uint8Array(core.memory.buffer, core.emu_loop(), length));
+  assert.equal(restored.emu_loop_restore(length), 1);
+  for (let i = 0; i < 1000; i++) restored.emu_sample(0, 1 << 8, 0);
+  for (let i = 0; i < 1000; i++) restored.emu_sample(0, 0, 0);
+  assert.equal(restored.emu_confirm(), 1);
+  button(8); // No.
+  assert.equal(core.emu_confirm(), 0);
+  assert.equal(core.emu_hold(), 1);
+  button(8);
+  run(3.05);
+  assert.equal(core.emu_confirm(), 0);
+  assert.equal(core.emu_hold(), 1);
+  button(8);
+  button(7); // Yes.
+  assert.equal(core.emu_confirm(), 0);
+  assert.equal(core.emu_hold(), 0);
+  assert.equal(run(0.1), 0);
+});
+
 test("held PCM restores audibly; released and malformed loops do not", () => {
   const core = new WebAssembly.Instance(module).exports;
   core.emu_init();

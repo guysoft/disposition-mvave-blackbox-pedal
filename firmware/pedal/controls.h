@@ -5,6 +5,7 @@
 enum { DC_HOME, DC_FX, DC_AMP, DC_MOD, DC_DLY, DC_REV, DC_CAB,
        DC_LEFT, DC_RIGHT, DC_PUSH, DC_KEYS };
 enum { DC_VIRTUAL_DUB = 1u << DC_KEYS, DC_TAP_MAX = 200, DC_DUB_HOLD = 450 };
+enum { DC_CONFIRM_MS = 3000 };
 enum { DC_ADVANCED_VIEW, DC_PEDAL_VIEW, DC_SWITCHES_VIEW, DC_DIPS_VIEW, DC_VIEWS };
 enum { DC_SWITCH_ROWS = 4 };
 enum { DC_WET_ROW = 0, DC_ROUTE_ROW = 1, DC_LOOP_ROW = 2 };
@@ -19,8 +20,8 @@ typedef struct {
     uint8_t route_picker, route_choice;
     uint8_t loop_picker, loop_choice;
     uint8_t panel_switch; /* Zero when a knob is focused. */
-    uint8_t latch, overdub_latched;
-    uint16_t panel_hold, right_hold;
+    uint8_t latch, overdub_latched, loop_layered;
+    uint16_t panel_hold, right_hold, confirm_ms;
 } dc_state;
 extern const uint8_t dc_panel_knobs[DC_PANEL_KNOBS];
 void dc_init(dc_state *state, dr_params params);

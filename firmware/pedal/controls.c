@@ -113,9 +113,20 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         }
     }
     uint16_t pressed = (uint16_t)(s->stable & ~old);
-    if (pressed & (1u << DC_LEFT)) {
-        if (s->passthrough) s->params.bypass ^= 1u;
-        else s->params.wet_off ^= 1u;
+    const uint16_t left = 1u << DC_LEFT;
+    if (s->confirm_ms) {
+        /* Consume both the press and its eventual release. Only a fresh,
+         * unambiguous LEFT press can discard the loop. */
+        s->right_hold = DC_DUB_HOLD;
+        s->panel_hold = 0;
+        if (!pressed && !encoder) return --s->confirm_ms == 0;
+        s->confirm_ms = 0;
+        if (pressed == left && s->stable == left &&
+            (raw & ((1u << DC_KEYS) - 1u)) == left && !encoder) {
+            s->params.frozen = s->params.overdub = 0;
+            s->loop_layered = s->overdub_latched = 0;
+        }
+        return 1;
     }
     const uint16_t right = 1u << DC_RIGHT;
     int tapped = 0, held = 0;
@@ -126,8 +137,16 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         /* Only a quick tap toggles the loop. A hold released between
          * DC_TAP_MAX and DC_DUB_HOLD is an aborted overdub gesture and
          * is ignored, so a missed overdub can never release the loop. */
+        if (s->params.frozen && s->loop_layered) {
+            s->confirm_ms = DC_CONFIRM_MS;
+            return 1;
+        }
         s->params.frozen ^= 1u;
         tapped = 1;
+    }
+    if (pressed & left) {
+        if (s->passthrough) s->params.bypass ^= 1u;
+        else s->params.wet_off ^= 1u;
     }
     int eligible = !s->passthrough && dr_can_overdub(&s->params);
     /* Overdub stays latched until the footswitch is held again; only
@@ -139,6 +158,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
                   (s->stable & right) ? s->right_hold == DC_DUB_HOLD : (raw & DC_VIRTUAL_DUB) != 0);
     int changed = tapped || dub != s->params.overdub;
     s->params.overdub = dub;
+    if (dub) s->loop_layered = 1;
     if (pressed & (1u << DC_HOME)) {
         s->panel_hold = 0;
         if (s->wet_picker || s->route_picker || s->loop_picker) {

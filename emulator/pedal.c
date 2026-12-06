@@ -32,7 +32,8 @@ uint32_t emu_loop_capacity(void) { return sizeof saved; }
 uint32_t emu_loop_save(void)
 {
     if (!state.panel.params.frozen || !engine.params.frozen || !engine.valid) return 0;
-    saved.version = 1;
+    /* Same PCM layout; version 2 also marks an overdub-protected loop. */
+    saved.version = state.panel.loop_layered ? 2u : 1u;
     saved.count = engine.valid;
     saved.clock = engine.tape_capture_clock;
     saved.mode = engine.params.loop_mode;
@@ -43,7 +44,7 @@ uint32_t emu_loop_save(void)
 
 int emu_loop_restore(uint32_t length)
 {
-    if (saved.version != 1 || !saved.count || saved.count > DR_CAPACITY ||
+    if ((saved.version != 1 && saved.version != 2) || !saved.count || saved.count > DR_CAPACITY ||
         saved.clock >= DR_TAPE_CLOCKS || saved.mode < DR_LOOP_TAPE ||
         saved.mode >= DR_LOOP_MODES || length != 16u + saved.count * 2u) return 0;
     dr_params p = engine.params;
@@ -56,10 +57,12 @@ int emu_loop_restore(uint32_t length)
     p.frozen = 1;
     dr_configure(&engine, p);
     state.panel.params = engine.params;
+    state.panel.loop_layered = saved.version == 2;
     return 1;
 }
 
 uint32_t emu_hold(void) { return state.panel.params.frozen; }
+uint32_t emu_confirm(void) { return state.panel.confirm_ms != 0; }
 uint32_t emu_dub_status(void)
 {
     return engine.params.overdub ? 2u :

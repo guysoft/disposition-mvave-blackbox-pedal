@@ -411,8 +411,26 @@ static void pv_picker(uint16_t *pixels, const dc_state *panel)
             "TIME AND MODIFY ON PEDAL", 1, col_amb);
 }
 
+static void pv_draw_release(uint16_t *pixels, uint16_t remaining)
+{
+    pv_rect(pixels, 0, 0, 240, 240, col_bg);
+    pv_text(pixels, 32, 20, "DELETE", 5, col_amb);
+    pv_text(pixels, 17, 65, "LAYERED", 5, col_ink);
+    pv_text(pixels, 47, 110, "LOOP?", 5, col_ink);
+    pv_rect(pixels, 12, 157, 216, 5, col_dim);
+    pv_rect(pixels, 12, 157, 216 * remaining / DC_CONFIRM_MS, 5, col_mint);
+    pv_rect(pixels, 0, 176, 118, 64, 0x7800);
+    pv_rect(pixels, 122, 176, 118, 64, 0x0326);
+    pv_text(pixels, 16, 191, "YES", 5, col_ink);
+    pv_text(pixels, 153, 191, "NO", 5, col_ink);
+}
+
 void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel, int passthrough)
 {
+    if (panel->confirm_ms) {
+        pv_draw_release(pixels, panel->confirm_ms);
+        return;
+    }
     int on_panel = panel->view == DC_PEDAL_VIEW;
     int picker = panel->wet_picker || panel->loop_picker || panel->route_picker;
     if (on_panel) {

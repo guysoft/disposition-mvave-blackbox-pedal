@@ -81,6 +81,12 @@ tap window and the overdub threshold is ignored, so a missed overdub gesture
 cannot release a held loop. LATCH currently affects Capture only; the Wet
 hold function is not implemented.
 
+The shared controls mark a held loop as protected when overdub engages.
+A release tap opens a timed full-screen prompt instead of changing `frozen`.
+Only an unambiguous left footswitch press confirms release and clears the
+protection and latch. The DSP continues normally during the prompt. New
+browser saves preserve the protection flag; older saves still load.
+
 The stereo render still advances one mono engine per codec frame. Stretch
 SPREAD adds a complementary L/R gain to the direct loop after Wet routing
 and before MASTER. Its midpoint is the old mono mix before clipping. The

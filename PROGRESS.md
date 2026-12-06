@@ -1,5 +1,17 @@
 # Progress
 
+## Full-screen confirmation for layered loops
+
+- User-approved deviation from the reference manual's immediate return to
+  recording and replacement (p. 31, “Replace”). After overdub has engaged,
+  a release tap opens a full-screen warning with large YES on the left and
+  NO on the right. The loop keeps playing. Only the left footswitch confirms;
+  the right footswitch or a three-second timeout keeps the loop.
+- Shared controls and renderer cover both emulator and firmware. New browser
+  saves retain release protection. Host and browser regressions, sanitizers,
+  and the offline granular V17 build/loader checks passed. Nothing deployed
+  or flashed. Wet freeze is unchanged.
+
 ## Overdub hold gestures and LATCH stickiness
 
 - Diagnosis of the latch-overdub report: playback and overdub do

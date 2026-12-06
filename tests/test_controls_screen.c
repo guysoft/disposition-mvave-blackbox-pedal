@@ -264,6 +264,8 @@ static void test_overdub_gesture(void)
     assert(dc_tick(&state, DC_VIRTUAL_DUB, 0) && state.params.overdub);
     assert(dc_tick(&state, 0, 0) && !state.params.overdub);
     press(&state, DC_RIGHT);
+    assert(state.confirm_ms && state.params.frozen && !state.params.overdub);
+    press(&state, DC_LEFT);
     assert(!state.params.frozen && !state.params.overdub);
 }
 
@@ -288,6 +290,8 @@ static void test_stretch_latch(void)
         assert(state.params.frozen);
     }
     press(&state, DC_RIGHT);
+    assert(state.confirm_ms && state.params.frozen);
+    press(&state, DC_LEFT);
     assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
 }
 
@@ -316,8 +320,10 @@ static void test_overdub_dead_zone(void)
     /* ...and releasing it keeps the loop. */
     for (uint32_t i = 0; i < 11; i++) dc_tick(&state, 0, 0);
     assert(state.params.frozen && !state.params.overdub);
-    /* A quick tap still releases the loop. */
+    /* Once overdubbed, a quick tap asks before releasing the loop. */
     press(&state, DC_RIGHT);
+    assert(state.confirm_ms && state.params.frozen);
+    press(&state, DC_LEFT);
     assert(!state.params.frozen && !state.params.overdub);
 }
 
@@ -340,6 +346,8 @@ static void test_latch_survives_env(void)
     assert(state.params.overdub);
     /* Releasing the loop clears the latch. */
     press(&state, DC_RIGHT);
+    assert(state.confirm_ms && state.params.overdub);
+    press(&state, DC_LEFT);
     assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
     /* A long hold from listening still captures and overdubs nothing. */
     hold_capture(&state, DC_DUB_HOLD + 60);
@@ -347,6 +355,44 @@ static void test_latch_survives_env(void)
     press(&state, DC_RIGHT);
     assert(state.params.frozen && !state.params.overdub);
 }
+
+static void test_layered_release(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    state.params.shared_clock = 1;
+    state.params.loop_mode = DR_LOOP_STRETCH;
+    press(&state, DC_RIGHT);
+    press(&state, DC_RIGHT);
+    assert(!state.confirm_ms && !state.params.frozen);
+    press(&state, DC_RIGHT);
+    hold_capture(&state, DC_DUB_HOLD + 20);
+    assert(state.loop_layered && !state.params.overdub);
+    press(&state, DC_RIGHT);
+    assert(state.confirm_ms == DC_CONFIRM_MS && state.params.frozen);
+
+    guarded[0] = guarded[240u * 240u + 1u] = 0xface;
+    for (state.view = 0; state.view < DC_VIEWS; state.view++) {
+        pv_draw_panel(guarded + 1, &(ds_view){0}, &state, 0);
+        assert(guarded[0] == 0xface && guarded[240u * 240u + 1u] == 0xface);
+        assert(guarded[1 + 239 * 240] == 0x0078);
+        assert(guarded[1 + 239 * 240 + 239] == 0x2603);
+    }
+    state.view = DC_PEDAL_VIEW;
+
+    press(&state, DC_RIGHT);
+    assert(!state.confirm_ms && state.params.frozen);
+    press(&state, DC_RIGHT);
+    press(&state, DC_HOME);
+    assert(!state.confirm_ms && state.params.frozen && state.view == DC_PEDAL_VIEW);
+    press(&state, DC_RIGHT);
+    for (unsigned i = 0; i < DC_CONFIRM_MS; i++) dc_tick(&state, 0, 0);
+    assert(!state.confirm_ms && state.params.frozen && state.loop_layered);
+    press(&state, DC_RIGHT);
+    press(&state, DC_LEFT);
+    assert(!state.confirm_ms && !state.params.frozen && !state.loop_layered && !state.params.wet_off);
+}
+
 
 static void test_stereo_dips(void)
 {
@@ -436,6 +482,7 @@ int main(void)
     test_stretch_latch();
     test_overdub_dead_zone();
     test_latch_survives_env();
+    test_layered_release();
     test_stereo_dips();
     dc_state state;
     dc_init(&state, engine.params);
