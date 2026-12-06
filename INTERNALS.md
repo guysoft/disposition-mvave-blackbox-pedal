@@ -74,8 +74,12 @@ primary read head, not into every overlapping grain. CLOCK changes that
 head's local read/write rate without moving the recorded PCM or writing
 across a jump. As with the reference, a layer can land in unexpected places
 when stretched. The panel's LATCH setting defaults off and clears active
-overdub when disabled or when the loop is released. It currently affects
-Capture only; the Wet hold function is not implemented.
+overdub when disabled or when the loop is released. Ineligible transits
+(Env, Legacy) pause a latched overdub instead of dropping it. The capture
+footswitch only toggles the loop on quick taps: a hold released between the
+tap window and the overdub threshold is ignored, so a missed overdub gesture
+cannot release a held loop. LATCH currently affects Capture only; the Wet
+hold function is not implemented.
 
 The stereo render still advances one mono engine per codec frame. Stretch
 SPREAD adds a complementary L/R gain to the direct loop after Wet routing

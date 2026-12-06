@@ -291,6 +291,63 @@ static void test_stretch_latch(void)
     assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
 }
 
+static void hold_capture(dc_state *state, uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; i++) dc_tick(state, (uint16_t)(1u << DC_RIGHT), 0);
+    for (uint32_t i = 0; i < 11; i++) dc_tick(state, 0, 0);
+}
+
+static void test_overdub_dead_zone(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    state.params.shared_clock = 1;
+    state.params.loop_mode = DR_LOOP_STRETCH;
+    press(&state, DC_RIGHT);
+    assert(state.params.frozen && !state.params.overdub);
+    /* A hold released between the tap window and the overdub threshold
+     * is an aborted overdub: it must not release the held loop. */
+    hold_capture(&state, DC_TAP_MAX + 100);
+    assert(state.params.frozen && !state.params.overdub);
+    /* The full hold still engages overdub while it is held... */
+    for (uint32_t i = 0; i < DC_DUB_HOLD + 20; i++)
+        dc_tick(&state, (uint16_t)(1u << DC_RIGHT), 0);
+    assert(state.params.frozen && state.params.overdub);
+    /* ...and releasing it keeps the loop. */
+    for (uint32_t i = 0; i < 11; i++) dc_tick(&state, 0, 0);
+    assert(state.params.frozen && !state.params.overdub);
+    /* A quick tap still releases the loop. */
+    press(&state, DC_RIGHT);
+    assert(!state.params.frozen && !state.params.overdub);
+}
+
+static void test_latch_survives_env(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    state.params.shared_clock = 1;
+    state.params.loop_mode = DR_LOOP_STRETCH;
+    press(&state, DC_RIGHT);
+    state.latch = 1; /* As the DIPs page would set it. */
+    hold_capture(&state, DC_DUB_HOLD + 20);
+    assert(state.params.frozen && state.params.overdub);
+    /* Env cannot overdub: it pauses, but the latch survives the transit. */
+    state.params.loop_mode = DR_LOOP_ENV;
+    dc_tick(&state, 0, 0);
+    assert(!state.params.overdub && state.overdub_latched);
+    state.params.loop_mode = DR_LOOP_STRETCH;
+    dc_tick(&state, 0, 0);
+    assert(state.params.overdub);
+    /* Releasing the loop clears the latch. */
+    press(&state, DC_RIGHT);
+    assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
+    /* A long hold from listening still captures and overdubs nothing. */
+    hold_capture(&state, DC_DUB_HOLD + 60);
+    assert(!state.params.frozen && !state.params.overdub && !state.overdub_latched);
+    press(&state, DC_RIGHT);
+    assert(state.params.frozen && !state.params.overdub);
+}
+
 static void test_stereo_dips(void)
 {
     dc_state state;
@@ -377,6 +434,8 @@ int main(void)
     dr_init(&engine);
     test_overdub_gesture();
     test_stretch_latch();
+    test_overdub_dead_zone();
+    test_latch_survives_env();
     test_stereo_dips();
     dc_state state;
     dc_init(&state, engine.params);

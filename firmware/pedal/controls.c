@@ -122,12 +122,18 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
     if (pressed & right) s->right_hold = 0;
     if (s->stable & right) {
         if (s->right_hold < DC_DUB_HOLD) held = ++s->right_hold == DC_DUB_HOLD;
-    } else if ((old & right) && s->right_hold < DC_DUB_HOLD) {
+    } else if ((old & right) && s->right_hold < DC_TAP_MAX) {
+        /* Only a quick tap toggles the loop. A hold released between
+         * DC_TAP_MAX and DC_DUB_HOLD is an aborted overdub gesture and
+         * is ignored, so a missed overdub can never release the loop. */
         s->params.frozen ^= 1u;
         tapped = 1;
     }
     int eligible = !s->passthrough && dr_can_overdub(&s->params);
-    if (!eligible || !s->latch) s->overdub_latched = 0;
+    /* Overdub stays latched until the footswitch is held again; only
+     * turning LATCH off or releasing the loop clears it. Ineligible
+     * transits (Env, Legacy) pause it instead of dropping the latch. */
+    if (!s->latch || !s->params.frozen) s->overdub_latched = 0;
     else if (held) s->overdub_latched ^= 1u;
     uint8_t dub = eligible && (s->latch ? s->overdub_latched :
                   (s->stable & right) ? s->right_hold == DC_DUB_HOLD : (raw & DC_VIRTUAL_DUB) != 0);

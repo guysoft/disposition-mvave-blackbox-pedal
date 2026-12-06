@@ -138,6 +138,63 @@ test("browser Stretch overdub latches across a clock change and stops on the nex
   assert.equal(worklet.core.emu_hold(), 1);
 });
 
+test("an aborted overdub hold keeps the loop; the latch survives an Env transit", () => {
+  const rate = 48000;
+  const worklet = makeWorklet(rate);
+  const input = new Float32Array(128);
+  const output = new Float32Array(128);
+  const send = (data) => worklet.port.onmessage({data});
+  const run = (seconds) => {
+    for (let i = 0; i < seconds * rate / 128; i++)
+      worklet.process([[input]], [[output]]);
+  };
+  const button = (key, seconds = 0.04) => {
+    send({key, down: true});
+    run(seconds);
+    send({key, down: false});
+    run(0.04);
+  };
+  button(7); // Wet off for the seed capture.
+  run(0.4);
+  button(8); // Capture.
+  button(0); // Switches.
+  send({steps: 2});
+  run(0.04);
+  button(9);
+  send({steps: -1}); // Tape to Stretch, keeping the held loop.
+  run(0.04);
+  button(9);
+  assert.equal(worklet.core.emu_dub_status(), 1);
+  button(0); // DIPs.
+  button(9); // LATCH on.
+  // A hold released between the tap window and the overdub threshold
+  // must not release the loop or start overdub.
+  send({key: 8, down: true});
+  run(0.3);
+  send({key: 8, down: false});
+  run(0.05);
+  assert.equal(worklet.core.emu_dub_status(), 1);
+  assert.equal(worklet.core.emu_hold(), 1);
+  // The full hold latches overdub on.
+  button(8, 0.55);
+  assert.equal(worklet.core.emu_dub_status(), 2);
+  // Switching through Env pauses overdub without dropping the latch.
+  button(0); // Advanced.
+  button(0); // Performance.
+  button(0); // Switches; the cursor still sits on the Loop row.
+  button(9); // Reopen the loop picker.
+  send({steps: -1}); // Stretch to Env.
+  run(0.04);
+  button(9); // Apply.
+  assert.equal(worklet.core.emu_dub_status(), 0);
+  button(9); // Reopen the picker.
+  send({steps: 1}); // Env back to Stretch.
+  run(0.04);
+  button(9); // Apply.
+  assert.equal(worklet.core.emu_dub_status(), 2);
+  assert.equal(worklet.core.emu_hold(), 1);
+});
+
 test("held PCM restores audibly; released and malformed loops do not", () => {
   const core = new WebAssembly.Instance(module).exports;
   core.emu_init();

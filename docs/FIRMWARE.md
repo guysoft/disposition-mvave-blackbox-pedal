@@ -150,7 +150,7 @@ Physical controls:
 | Control | Action |
 | --- | --- |
 | Left footswitch | Wet return on/off without stopping the loop (granular build) |
-| Right footswitch | Toggle freeze/listening |
+| Right footswitch | Quick tap: toggle freeze/listening. Held ~0.5 s: overdub onto a held Tape or Stretch loop — momentary, or one hold on / one hold off with the LATCH DIP. A hold released between the two gestures changes nothing. |
 | HOME | Cycle Advanced → Pedal → Switches → DIPs → Advanced |
 | FX / AMP / MOD | Advanced: Size / Density / Spray. Pedal: Echo (Time in Delay/Slip) / Mix / Size |
 | DLY / REV / CAB | Advanced: Delay / Reverb / Mix; in Delay or Slip the first two become Time / Feedback or Time / Pitch. Pedal: Verb (Modify in Delay/Slip) / Clock / Spray |
@@ -158,9 +158,13 @@ Physical controls:
 | PARA push | Cycle parameters in Advanced or Pedal; open the Wet Mode picker or apply its highlighted choice |
 | MASTER | Physical output gain, maximum -6 dB |
 
-There are no hold/chord actions yet. DLY/REV/CAB share one ADC ladder: simultaneous
-presses are not supported. Independent Space/Capture bypass gestures remain a
-later product decision. Bypass is digital, not analog dry-through/true bypass.
+The Capture footswitch hold for overdub is the only hold action. DLY/REV/CAB share
+one ADC ladder: simultaneous presses are not supported. Independent Space/Capture
+bypass gestures remain a later product decision. The **DIP Switches** page carries
+**LATCH** (overdub holds toggle on and off instead of momentary; default off).
+With LATCH on, overdub stays engaged until the next hold, a quick tap that
+releases the loop, or turning LATCH off; switching through Env or Legacy merely
+pauses it. Bypass is digital, not analog dry-through/true bypass.
 
 The LCD renderer uses actual grain state, an incremental peak overview and
 context help. Full frames are scheduled no faster than every 120 ms; four-row

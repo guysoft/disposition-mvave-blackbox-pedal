@@ -1,5 +1,35 @@
 # Progress
 
+## Overdub hold gestures and LATCH stickiness
+
+- Diagnosis of the latch-overdub report: playback and overdub do
+  coexist in the DSP (`dr_tape_play` reads and `dr_tape_dub` writes the
+  same ring in one call; host renders confirmed layering on a held
+  loop), but the gesture layer punished every missed overdub hold.
+  Releasing Capture between the tap and the 450 ms overdub threshold
+  toggled freeze and released the held loop, so a slightly short
+  overdub attempt stopped playback instead; a footswitch flicker had
+  the same effect, and the latch cleared silently on any ineligible
+  tick, including a transient pass through Env.
+- Capture now toggles only on quick taps (new `DC_TAP_MAX = 200` in
+  controls.h). A hold released between the tap window and the overdub
+  threshold is ignored: the loop keeps playing and overdub keeps its
+  state. With LATCH on, overdub stays latched until the next hold, a
+  tap that releases the loop, or turning LATCH off; moving through Env
+  or Legacy pauses it instead of dropping the latch (the reference
+  manual p. 45: it "will remain engaged until the footswitch is held
+  again"). README, FIRMWARE, INTERNALS and the browser help paragraph
+  describe the gesture.
+- Host tests pin the dead zone, overdub-while-held, latch survival
+  through Env and back, and the hold from listening changing nothing.
+  The browser test drives the aborted hold and the Env transit through
+  the real Switches picker. Sanitizers and the preview/installer node
+  suites pass. The pytest suite could not run in this environment
+  (no uv/pytest available; no Python test covers the controls).
+- Host-tested and browser-simulated only. Not deployed and not
+  flashed. The live browser bundle also still predates Stretch overdub
+  and LATCH entirely; redeploying remains a separate step.
+
 ## V17 duplex USB audio
 
 - Restored USB recording on granular firmware, now taking the actual
