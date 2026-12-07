@@ -3,7 +3,7 @@
 - Separate, standalone Blackbox firmware for granular capture and spatial effects.
 - Always-listening micro-capture, forward/reverse and tape-speed playback,
   granular stretch, spatial delay/reverb and shared musical Clock.
-- First target is surveyed V17 hardware. Mono input is acceptable initially.
+- First target is the surveyed M-VAVE ANN BlackBox V17 hardware. Mono input is acceptable initially.
 - Playable from physical controls without a phone or computer.
 - Screen teaches the sound: source waveform, recording state, grain origin,
   read direction, grain envelopes, source spray and meaningful parameter values.
