@@ -1,6 +1,6 @@
 # Hardware gates
 
-V17 update packages now compile and pass offline package/loader checks.
+M-VAVE ANN BlackBox V17 update packages now compile and pass offline package/loader checks.
 No Disposition image has been installed or hardware-qualified.
 No connected hardware was accessed, and no host device-writing command is
 included. Building a package is not authorization to flash it.
@@ -33,7 +33,7 @@ new implementation on our unit. Disposition implements a new board-local RX/TX
 adapter from that mapping, with software-tracked halves, RX completion sentinels
 and fail-muted handling of phase/deadline faults.
 
-## V17 battery estimate
+## M-VAVE ANN BlackBox V17 battery estimate
 
 PC9 (SAR ADC channel 8) senses half the pack voltage. The Performance
 indicator uses a nominal 3.3 V ADC reference and a voltage-based estimate

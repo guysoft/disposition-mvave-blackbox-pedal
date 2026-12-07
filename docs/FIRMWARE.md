@@ -1,4 +1,4 @@
-# V17 firmware: build, inspect, then supervise
+# M-VAVE ANN BlackBox V17 firmware: build, inspect, then supervise
 
 ## Scope
 

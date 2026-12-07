@@ -185,5 +185,5 @@ jobs:
         run: |
           gh release create "$RELEASE_TAG" release/* \
             --verify-tag --prerelease \
-            --title "Disposition $RELEASE_TAG — V17 firmware and desktop plugins" \
+            --title "Disposition $RELEASE_TAG — M-VAVE ANN BlackBox V17 firmware and plugins" \
             --notes-file release/RELEASE-NOTES.md

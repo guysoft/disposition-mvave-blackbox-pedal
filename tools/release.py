@@ -31,7 +31,7 @@ def git(*args):
 
 def notes(version, builds, source):
     lines = [
-        f"# Disposition {version} — V17 firmware and desktop plugins",
+        f"# Disposition {version} — M-VAVE ANN BlackBox V17 firmware and plugins",
         "",
         "Independent ambient micro-looper firmware for the M-VAVE ANN BlackBox V17.",
         "Not an upstream-supported target.",
@@ -84,7 +84,7 @@ def download_section(version):
         "## 📥 What to download",
         "",
         "### 1. 🎛️ Pedal firmware",
-        f"[**Download the V17 firmware**]({asset('disposition-v17-granular-960.fwsc')})  ",
+        f"[**Download the firmware**]({asset('disposition-v17-granular-960.fwsc')})  ",
         "For the M-VAVE ANN BlackBox V17. Experimental — back up your pedal first.",
         "",
         "### 2. 🌐 Try it online",

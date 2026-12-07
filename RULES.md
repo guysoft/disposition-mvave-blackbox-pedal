@@ -16,3 +16,8 @@
 - New Python behavior uses pytest tests; dependencies use uv.
 - Keep backup/device data and generated audio/telemetry in ignored artifacts/.
 - No hardware operation by default. Follow docs/HARDWARE.md for any pilot.
+- Product naming: outward-facing text (release titles and notes, README, installer,
+  docs headings) always names the hardware on first mention as **M-VAVE ANN
+  BlackBox V17**. "V17" alone is internal shorthand: keep it in filenames, code,
+  manifests and later mentions in the same document, never in a release title or
+  a first heading a reader sees.

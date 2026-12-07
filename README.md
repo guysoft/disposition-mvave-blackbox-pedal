@@ -1,6 +1,6 @@
 # Disposition
 
-An ambient micro-looper for the M‑VAVE ANN BlackBox. Catch a phrase you’ve already played, stretch or reverse it, and run it through reverb, delay, or pitch-shifted snippets.
+An ambient micro-looper for the M‑VAVE ANN BlackBox V17. Catch a phrase you’ve already played, stretch or reverse it, and run it through reverb, delay, or pitch-shifted snippets.
 
 **[Try Disposition in your browser](https://disposition.kitch.win/)** — click **Start audio**. No pedal needed.
 
