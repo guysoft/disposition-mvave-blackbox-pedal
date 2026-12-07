@@ -9,6 +9,11 @@
   [pedal Performance palette](docs/images/desktop-pedal-palette-mock.svg)
   at 720×640, fixes accumulated mouse-drag steps, and makes the Clock
   pointer follow the stepped clock when active. No firmware changes.
+- State indication moved off the momentary footswitches onto a header LED
+  cluster: LOOP (held loop), DUB (overdub) and WET (wet return), with the
+  selected knob ringed in focus yellow and pressed buttons drawn inset
+  instead of lit. Verified by sampling the isolated REAPER capture: the
+  WET LED lit cyan and LOOP/DUB dark while listening.
 - The pedal engine now builds as DPF plugins for Linux, Windows and macOS from
   the same realtime.c/controls.c sources. A NanoVG panel drives the shared
   control state (knobs, mode selectors, DIPs, capture/overdub footswitches and

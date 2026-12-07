@@ -101,6 +101,29 @@ class DispositionUI : public UI
         label(r.x + r.w / 2, r.y + r.h / 2, name);
     }
 
+    void led(float cx, bool on, const Color& accent, const char* name)
+    {
+        beginPath();
+        circle(cx, 27.0f, 6.5f);
+        fillColor(on ? accent : Color(9, 20, 28));
+        fill();
+        if (on) {
+            beginPath();
+            circle(cx, 27.0f, 10.0f);
+            strokeWidth(1.5f);
+            strokeColor(accent);
+            stroke();
+        } else {
+            strokeWidth(1.0f);
+            strokeColor(kKeyEdge);
+            stroke();
+        }
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        fontSize(8.5f);
+        fillColor(on ? accent : kDim);
+        label(cx, 47.0f, name);
+    }
+
     void inject(uint16_t key, double milliseconds = 30.0)
     {
         fInjected = key;
@@ -197,7 +220,11 @@ public:
         textAlign(ALIGN_RIGHT | ALIGN_MIDDLE);
         fontSize(13.0f);
         fillColor(p.overdub ? kFocus : p.frozen ? kMint : kInk);
-        label(683, 37, status);
+        label(548, 37, status);
+        /* State lives on the LEDs, never on the momentary buttons. */
+        led(584, p.frozen != 0, kMint, "LOOP");
+        led(626, p.overdub != 0, kFocus, "DUB");
+        led(668, p.wet_off == 0, kWet, "WET");
 
         const Color accents[] = {kWet, kShared, kLoop};
         const char* const columns[] = {"WET", "SHARED", "LOOP"};
@@ -219,7 +246,7 @@ public:
             fillColor(17, 8, 29);
             fill();
             strokeWidth(4.0f);
-            strokeColor(accents[i % 3]);
+            strokeColor(selected ? kFocus : accents[i % 3]);
             stroke();
             beginPath();
             circle(cx, cy, 33);
@@ -285,11 +312,11 @@ public:
         for (int i = 0; i < 2; i++) {
             const Rect& r = *foot[i];
             const bool down = (i == 0 ? fHeld & (1u << DC_LEFT) : fHeld & (1u << DC_RIGHT)) != 0;
-            panel(r, 8, down ? Color(15, 65, 77) : kKey, down ? kMint : kKeyEdge);
+            panel(r, 8, down ? Color(4, 17, 25) : kKey, kKeyEdge);
             textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
             fontSize(17.0f);
-            fillColor(kInk);
-            label(r.x + r.w / 2, r.y + 30, i == 0 ? "WET / YES" : "CAPTURE / NO");
+            fillColor(down ? kDim : kInk);
+            label(r.x + r.w / 2, r.y + 30, i == 0 ? "▼  WET / YES" : "▲  CAPTURE / NO");
             fontSize(12.0f);
             fillColor(kDim);
             label(r.x + r.w / 2, r.y + 51, i == 0 ? "Wet return on / off" : "Tap to hold · hold to overdub");
