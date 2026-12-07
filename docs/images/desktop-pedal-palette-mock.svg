@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="640" viewBox="0 0 720 640" role="img" aria-labelledby="title">
+  <title id="title">Disposition desktop editor mock with the pedal screen palette</title>
+  <defs>
+    <!-- Source colors: firmware/ui/pedal_view.c, draw_knob and Performance view. -->
+    <linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#0a0a14"/><stop offset="1" stop-color="#030f18"/>
+    </linearGradient>
+    <linearGradient id="cap" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ac3f6f"/><stop offset=".46" stop-color="#832d52"/><stop offset="1" stop-color="#4a1337"/>
+    </linearGradient>
+    <style>
+      text { font-family: "DejaVu Sans", sans-serif; fill: #f0edf2; }
+      .key { fill: #071f2b; stroke: #345464; }
+      .wet { color: #01f7f2; }
+      .shared { color: #ffcc78; }
+      .loop { color: #f091da; }
+      .on { fill: currentColor; }
+      .group-label { fill: currentColor; font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+      .pressed { fill: #030f18; font-weight: 700; }
+      .sub { fill: #b1b1b9; }
+      .mint { fill: #6ff7bb; }
+      .knob-label { font-size: 14px; font-weight: 700; letter-spacing: 1.4px; }
+    </style>
+    <g id="knob">
+      <circle r="40" fill="#11081d" stroke="currentColor" stroke-width="4"/>
+      <circle r="33" fill="url(#cap)" stroke="#983a66" stroke-width="2"/>
+      <path d="M -24 -17 A 29 29 0 0 1 -14 -25" fill="none" stroke="#fea4a1" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <path id="pointer" d="M 0 -5 V -33" stroke="#eee9e9" stroke-width="3" stroke-linecap="round"/>
+    <rect id="key" width="110" height="27" rx="5"/>
+  </defs>
+  <rect width="720" height="640" rx="13" fill="url(#panel)"/>
+  <rect x="1" y="1" width="718" height="638" rx="12" fill="none" stroke="#9e488d" stroke-width="2"/>
+  <rect x="20" y="14" width="680" height="46" rx="8" fill="#07222d" stroke="#345464"/>
+  <text x="35" y="43" font-size="22" font-weight="700" letter-spacing="2" class="mint">DISPOSITION</text>
+  <circle cx="580" cy="37" r="4" fill="#6ff7bb"/>
+  <text x="683" y="42" text-anchor="end" font-size="13" font-weight="700">LISTENING</text>
+  <g text-anchor="middle">
+    <text x="150" y="78" class="group-label wet">WET</text>
+    <text x="360" y="78" class="group-label shared">SHARED</text>
+    <text x="570" y="78" class="group-label loop">LOOP</text>
+    <g transform="translate(150 130)" class="wet">
+      <rect x="-61" y="-46" width="122" height="116" rx="7" fill="none" stroke="#ffe151" stroke-width="2"/>
+      <use href="#knob"/><use href="#pointer" transform="rotate(-62)"/>
+      <text y="59" class="knob-label">ECHO</text><text y="76" class="sub" font-size="13">28%</text>
+    </g>
+    <g transform="translate(360 130)" class="shared">
+      <use href="#knob"/><use href="#pointer" transform="rotate(10)"/>
+      <text y="59" class="knob-label">MIX</text><text y="76" class="sub" font-size="13">54%</text>
+    </g>
+    <g transform="translate(570 130)" class="loop">
+      <use href="#knob"/><use href="#pointer" transform="rotate(82)"/>
+      <text y="59" class="knob-label">LENGTH</text><text y="76" class="sub" font-size="13">80%</text>
+    </g>
+    <g transform="translate(150 254)" class="wet">
+      <use href="#knob"/><use href="#pointer" transform="rotate(-45)"/>
+      <text y="59" class="knob-label">VERB</text><text y="76" class="sub" font-size="13">33%</text>
+    </g>
+    <g transform="translate(360 254)" class="shared">
+      <use href="#knob"/><use href="#pointer"/>
+      <text y="59" class="knob-label">CLOCK</text><text y="76" class="sub" font-size="13">1×</text>
+    </g>
+    <g transform="translate(570 254)" class="loop">
+      <use href="#knob"/><use href="#pointer" transform="rotate(31)"/>
+      <text y="59" class="knob-label">SPEED</text><text y="76" class="sub" font-size="13">+1×</text>
+    </g>
+  </g>
+  <path d="M24 354 H696" stroke="#563071"/>
+  <g font-size="12" dominant-baseline="middle">
+    <text x="25" y="379" class="sub">WET</text>
+    <text x="25" y="414" class="sub">LOOP</text>
+    <text x="25" y="449" class="sub">ROUTE</text>
+    <text x="25" y="487" class="sub">DIP</text>
+    <g text-anchor="middle">
+      <use href="#key" x="105" y="365" class="on wet"/><text x="160" y="379" class="pressed">REVERB</text>
+      <use href="#key" x="225" y="365" class="key"/><text x="280" y="379">DELAY</text>
+      <use href="#key" x="345" y="365" class="key"/><text x="400" y="379">SLIP</text>
+      <use href="#key" x="105" y="400" class="key"/><text x="160" y="414">ENV</text>
+      <use href="#key" x="225" y="400" class="key"/><text x="280" y="414">STRETCH</text>
+      <use href="#key" x="345" y="400" class="on loop"/><text x="400" y="414" class="pressed">TAPE</text>
+      <use href="#key" x="105" y="435" class="on shared"/><text x="160" y="449" class="pressed">INPUT</text>
+      <use href="#key" x="225" y="435" class="key"/><text x="280" y="449">BOTH</text>
+      <use href="#key" x="345" y="435" class="key"/><text x="400" y="449">LOOP</text>
+      <use href="#key" x="105" y="473" class="key"/><text x="160" y="487">LATCH</text>
+      <use href="#key" x="225" y="473" class="key"/><text x="280" y="487">MISO</text>
+      <use href="#key" x="345" y="473" class="key"/><text x="400" y="487">SPREAD</text>
+    </g>
+  </g>
+  <rect x="24" y="524" width="330" height="70" rx="8" class="key"/>
+  <rect x="366" y="524" width="330" height="70" rx="8" class="key"/>
+  <g text-anchor="middle">
+    <text x="189" y="554" font-size="17" font-weight="700">WET / YES</text>
+    <text x="531" y="554" font-size="17" font-weight="700">CAPTURE / NO</text>
+    <text x="189" y="577" font-size="12" class="sub">Wet return on / off</text>
+    <text x="531" y="577" font-size="12" class="sub">Tap to hold · hold to overdub</text>
+    <text x="360" y="621" font-size="11" class="sub">DESIGN MOCK · 720 × 640 · EXAMPLE VALUES</text>
+  </g>
+</svg>

@@ -55,7 +55,7 @@ public:
         return "https://github.com/guysoft/disposition-mvave-blackbox-pedal";
     }
     const char* getLicense() const override { return "GPL-3.0-only"; }
-    uint32_t getVersion() const override { return d_version(0, 5, 0); }
+    uint32_t getVersion() const override { return d_version(0, 6, 0); }
 
     void initParameter(uint32_t index, Parameter& parameter) override
     {

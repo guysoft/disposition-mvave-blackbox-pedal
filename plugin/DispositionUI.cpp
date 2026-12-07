@@ -16,6 +16,13 @@ START_NAMESPACE_DISTRHO
 namespace {
 
 constexpr float kPi = 3.14159265358979f;
+using DGL_NAMESPACE::Color;
+
+// Performance-screen colors from firmware/ui/pedal_view.c.
+const Color kWet(1, 247, 242), kShared(255, 204, 120), kLoop(240, 145, 218);
+const Color kFocus(255, 225, 81), kMint(111, 247, 187);
+const Color kInk(240, 237, 242), kDim(177, 177, 185);
+const Color kPanel(3, 15, 24), kKey(7, 31, 43), kKeyEdge(52, 84, 100);
 
 struct Rect {
     float x, y, w, h;
@@ -25,21 +32,21 @@ struct Rect {
     }
 };
 
-const Rect kKnobHit[6] = {
-    {64, 74, 112, 112}, {274, 74, 112, 112}, {484, 74, 112, 112},
-    {64, 224, 112, 112}, {274, 224, 112, 112}, {484, 224, 112, 112},
-};
-const float kKnobCx[6] = {120, 330, 540, 120, 330, 540};
-const float kKnobCy[6] = {130, 130, 130, 280, 280, 280};
-const char* const kKnobLabel[6] = {"ECHO", "MIX", "SIZE", "VERB", "CLOCK", "SPRAY"};
+const float kKnobCx[6] = {150, 360, 570, 150, 360, 570};
+const float kKnobCy[6] = {130, 130, 130, 254, 254, 254};
 
-const Rect kLeftButton = {24, 530, 330, 64};
-const Rect kRightButton = {366, 530, 330, 64};
+bool knobHit(int knob, double x, double y)
+{
+    return Rect{kKnobCx[knob] - 52, kKnobCy[knob] - 43, 104, 116}.inside(x, y);
+}
 
-const Rect kWetButtons[4] = {{120, 356, 110, 26}, {236, 356, 110, 26}, {352, 356, 110, 26}, {468, 356, 110, 26}};
-const Rect kLoopButtons[3] = {{120, 396, 110, 26}, {236, 396, 110, 26}, {352, 396, 110, 26}};
-const Rect kRouteButtons[3] = {{120, 436, 110, 26}, {236, 436, 110, 26}, {352, 436, 110, 26}};
-const Rect kDipButtons[3] = {{24, 482, 150, 28}, {190, 482, 150, 28}, {356, 482, 150, 28}};
+const Rect kLeftButton = {24, 524, 330, 70};
+const Rect kRightButton = {366, 524, 330, 70};
+
+const Rect kWetButtons[4] = {{105, 365, 110, 27}, {225, 365, 110, 27}, {345, 365, 110, 27}, {465, 365, 110, 27}};
+const Rect kLoopButtons[3] = {{105, 400, 110, 27}, {225, 400, 110, 27}, {345, 400, 110, 27}};
+const Rect kRouteButtons[3] = {{105, 435, 110, 27}, {225, 435, 110, 27}, {345, 435, 110, 27}};
+const Rect kDipButtons[3] = {{105, 473, 110, 27}, {225, 473, 110, 27}, {345, 473, 110, 27}};
 
 double nowSeconds()
 {
@@ -74,17 +81,43 @@ class DispositionUI : public UI
 
     void label(float x, float y, const char* s) { text(x, y, s, nullptr); }
 
+    void panel(const Rect& r, float radius, const Color& face, const Color& edge)
+    {
+        beginPath();
+        roundedRect(r.x, r.y, r.w, r.h, radius);
+        fillColor(face);
+        fill();
+        strokeWidth(1.0f);
+        strokeColor(edge);
+        stroke();
+    }
+
+    void choice(const Rect& r, const char* name, bool active, const Color& accent)
+    {
+        panel(r, 5, active ? accent : kKey, active ? accent : kKeyEdge);
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        fontSize(12.0f);
+        fillColor(active ? kPanel : kInk);
+        label(r.x + r.w / 2, r.y + r.h / 2, name);
+    }
+
     void inject(uint16_t key, double milliseconds = 30.0)
     {
         fInjected = key;
         fInjectUntil = nowSeconds() + milliseconds / 1000.0;
     }
 
-    float knobNorm(int knob) const
+    float knobNorm(uint32_t parameter) const
     {
-        const uint32_t effective = dc_parameter(&fState.params, dc_panel_knobs[knob]);
-        const ParamSpec spec = paramSpec(paramIndexForDr(effective));
-        const float value = paramFromDr(fState.params, paramIndexForDr(effective));
+        const dr_params& p = fState.params;
+        if (parameter == DR_CLOCK) {
+            if (p.shared_clock || p.loop_mode == DR_LOOP_TAPE)
+                return (float)p.tape_clock / (DR_TAPE_CLOCKS - 1);
+            return p.clock_milli == 500 ? 0.0f : p.clock_milli == 2000 ? 1.0f : 0.5f;
+        }
+        const uint32_t index = paramIndexForDr(parameter);
+        const ParamSpec spec = paramSpec(index);
+        const float value = paramFromDr(p, index);
         const float range = spec.max - spec.min;
         return range > 0.0f ? (value - spec.min) / range : 0.0f;
     }
@@ -102,6 +135,7 @@ public:
         : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT),
           fHeld(0), fInjected(0), fInjectUntil(0), fLastTick(0), fDragKnob(-1), fDragY(0)
     {
+        loadSharedResources();
         dc_init(&fState, defaultParams());
         fState.view = DC_PEDAL_VIEW;
         fState.selected = dc_panel_knobs[0];
@@ -141,21 +175,19 @@ public:
 
     void onNanoDisplay() override
     {
+        fontFace(NANOVG_DEJAVU_SANS_TTF);
         const float w = (float)getWidth(), h = (float)getHeight();
         beginPath();
         rect(0, 0, w, h);
-        fillColor(18, 19, 24);
+        fillPaint(linearGradient(0, 0, 0, 640, Color(10, 10, 20), kPanel));
         fill();
-
-        beginPath();
-        rect(0, 0, w, 52);
-        fillColor(28, 30, 38);
-        fill();
+        panel({1, 1, 718, 638}, 12, Color(0, 0, 0, 0.0f), Color(158, 72, 141));
+        panel({20, 14, 680, 46}, 8, Color(7, 34, 45), kKeyEdge);
 
         textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
-        fontSize(24.0f);
-        fillColor(159, 246, 201);
-        label(24, 27, "DISPOSITION");
+        fontSize(22.0f);
+        fillColor(kMint);
+        label(35, 37, "DISPOSITION");
 
         const dr_params& p = fState.params;
         char status[64];
@@ -163,37 +195,61 @@ public:
                       p.overdub ? "OVERDUB" : p.frozen ? "HELD" : "LISTENING",
                       p.frozen && fState.loop_layered ? "  ·  LAYERED" : "");
         textAlign(ALIGN_RIGHT | ALIGN_MIDDLE);
-        fontSize(15.0f);
-        fillColor(p.overdub ? 255, 176, 77 : p.frozen ? 159, 246, 201 : 138, 141, 153);
-        label(w - 24, 27, status);
+        fontSize(13.0f);
+        fillColor(p.overdub ? kFocus : p.frozen ? kMint : kInk);
+        label(683, 37, status);
+
+        const Color accents[] = {kWet, kShared, kLoop};
+        const char* const columns[] = {"WET", "SHARED", "LOOP"};
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        fontSize(11.0f);
+        for (int i = 0; i < 3; i++) {
+            fillColor(accents[i]);
+            label(kKnobCx[i], 74, columns[i]);
+        }
 
         for (int i = 0; i < 6; i++) {
-            const float cx = kKnobCx[i], cy = kKnobCy[i], r = 46.0f;
-            const float norm = knobNorm(i);
+            const float cx = kKnobCx[i], cy = kKnobCy[i];
+            const uint32_t parameter = dc_parameter(&p, dc_panel_knobs[i]);
             const bool selected = fState.panel_switch == 0 && fState.selected == dc_panel_knobs[i];
+            if (selected)
+                panel({cx - 61, cy - 46, 122, 110}, 7, Color(0, 0, 0, 0.0f), kFocus);
             beginPath();
-            arc(cx, cy, r, 0.75f * kPi, 2.25f * kPi, CW);
-            strokeWidth(7.0f);
-            strokeColor(44, 47, 58);
-            stroke();
-            beginPath();
-            arc(cx, cy, r, 0.75f * kPi, 0.75f * kPi + 1.5f * kPi * norm, CW);
-            strokeWidth(7.0f);
-            strokeColor(selected ? 255, 176, 77 : 159, 246, 201);
-            stroke();
-            beginPath();
-            circle(cx, cy, 3.0f);
-            fillColor(selected ? 255, 176, 77 : 200, 204, 214);
+            circle(cx, cy, 40);
+            fillColor(17, 8, 29);
             fill();
-            textAlign(ALIGN_CENTER | ALIGN_TOP);
+            strokeWidth(4.0f);
+            strokeColor(accents[i % 3]);
+            stroke();
+            beginPath();
+            circle(cx, cy, 33);
+            fillPaint(linearGradient(cx - 24, cy - 24, cx + 24, cy + 24,
+                                     Color(172, 63, 111), Color(74, 19, 55)));
+            fill();
+            strokeWidth(2.0f);
+            strokeColor(152, 58, 102);
+            stroke();
+            beginPath();
+            arc(cx, cy, 29, 1.20f * kPi, 1.34f * kPi, CW);
+            strokeColor(254, 164, 161);
+            stroke();
+            const float angle = (0.75f + 1.5f * knobNorm(parameter)) * kPi;
+            const float dx = std::cos(angle), dy = std::sin(angle);
+            beginPath();
+            moveTo(cx + 5 * dx, cy + 5 * dy);
+            lineTo(cx + 32 * dx, cy + 32 * dy);
+            strokeWidth(3.0f);
+            strokeColor(238, 233, 233);
+            stroke();
+            textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
             fontSize(14.0f);
-            fillColor(selected ? 255, 176, 77 : 200, 204, 214);
-            label(cx, cy + 64, kKnobLabel[i]);
+            fillColor(kInk);
+            label(cx, cy + 54, paramSpec(paramIndexForDr(parameter)).name);
             char value[24];
-            dc_value(value, &p, dc_parameter(&p, dc_panel_knobs[i]));
+            dc_value(value, &p, parameter);
             fontSize(13.0f);
-            fillColor(138, 141, 153);
-            label(cx, cy + 82, value);
+            fillColor(kDim);
+            label(cx, cy + 71, value);
         }
 
         const char* const wetNames[4] = {"REVERB", "DELAY", "SLIP", "BASELINE"};
@@ -204,67 +260,39 @@ public:
         const int wetIndex = p.shared_clock ? (int)dc_wet_index(p.wet_mode) : (int)p.wet_mode;
         const int loopIndex = p.shared_clock ? (int)dc_loop_index(p.loop_mode) : (int)p.loop_mode;
 
+        beginPath(); moveTo(24, 354); lineTo(696, 354);
+        strokeWidth(1.0f); strokeColor(86, 48, 113); stroke();
         textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
-        fontSize(13.0f);
-        fillColor(138, 141, 153);
-        label(24, 369, "WET");
-        label(24, 409, "LOOP");
-        label(24, 449, "ROUTE");
-        for (int i = 0; i < wetCount; i++) {
-            const Rect& r = kWetButtons[i];
-            beginPath(); roundedRect(r.x, r.y, r.w, r.h, 6);
-            fillColor(i == wetIndex ? 159 : 40, i == wetIndex ? 246 : 43, i == wetIndex ? 201 : 54);
-            fill();
-            textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-            fillColor(i == wetIndex ? 20 : 200, i == wetIndex ? 24 : 204, i == wetIndex ? 30 : 214);
-            label(r.x + r.w / 2, r.y + r.h / 2, wetNames[i]);
-        }
-        for (int i = 0; i < loopCount; i++) {
-            const Rect& r = kLoopButtons[i];
-            beginPath(); roundedRect(r.x, r.y, r.w, r.h, 6);
-            fillColor(i == loopIndex ? 159 : 40, i == loopIndex ? 246 : 43, i == loopIndex ? 201 : 54);
-            fill();
-            textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-            fillColor(i == loopIndex ? 20 : 200, i == loopIndex ? 24 : 204, i == loopIndex ? 30 : 214);
-            label(r.x + r.w / 2, r.y + r.h / 2, loopNames[i]);
-        }
-        for (int i = 0; i < 3; i++) {
-            const Rect& r = kRouteButtons[i];
-            beginPath(); roundedRect(r.x, r.y, r.w, r.h, 6);
-            fillColor(i == (int)p.routing ? 159 : 40, i == (int)p.routing ? 246 : 43, i == (int)p.routing ? 201 : 54);
-            fill();
-            textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-            fillColor(i == (int)p.routing ? 20 : 200, i == (int)p.routing ? 24 : 204, i == (int)p.routing ? 30 : 214);
-            label(r.x + r.w / 2, r.y + r.h / 2, routeNames[i]);
-        }
+        fontSize(12.0f);
+        fillColor(kDim);
+        label(25, 379, "WET");
+        label(25, 414, "LOOP");
+        label(25, 449, "ROUTE");
+        label(25, 487, "DIP");
+        for (int i = 0; i < wetCount; i++)
+            choice(kWetButtons[i], wetNames[i], i == wetIndex, kWet);
+        for (int i = 0; i < loopCount; i++)
+            choice(kLoopButtons[i], loopNames[i], i == loopIndex, kLoop);
+        for (int i = 0; i < 3; i++)
+            choice(kRouteButtons[i], routeNames[i], i == (int)p.routing, kShared);
 
         const bool dips[3] = {fState.latch != 0, p.miso != 0, p.spread != 0};
         const char* const dipNames[3] = {"LATCH", "MISO", "SPREAD"};
-        for (int i = 0; i < 3; i++) {
-            const Rect& r = kDipButtons[i];
-            beginPath(); roundedRect(r.x, r.y, r.w, r.h, 6);
-            fillColor(40, 43, 54);
-            fill();
-            if (dips[i]) { beginPath(); roundedRect(r.x, r.y, r.w, r.h, 6); fillColor(159, 246, 201); fill(); }
-            textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-            fillColor(dips[i] ? 20 : 200, dips[i] ? 24 : 204, dips[i] ? 30 : 214);
-            label(r.x + r.w / 2, r.y + r.h / 2, dipNames[i]);
-        }
+        for (int i = 0; i < 3; i++)
+            choice(kDipButtons[i], dipNames[i], dips[i], kMint);
 
         const Rect* foot[2] = {&kLeftButton, &kRightButton};
         for (int i = 0; i < 2; i++) {
             const Rect& r = *foot[i];
             const bool down = (i == 0 ? fHeld & (1u << DC_LEFT) : fHeld & (1u << DC_RIGHT)) != 0;
-            beginPath(); roundedRect(r.x, r.y, r.w, r.h, 10);
-            fillColor(down ? 54 : 38, down ? 58 : 41, down ? 72 : 52);
-            fill();
+            panel(r, 8, down ? Color(15, 65, 77) : kKey, down ? kMint : kKeyEdge);
             textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-            fontSize(20.0f);
-            fillColor(i == 0 ? 159 : 255, i == 0 ? 246 : 176, i == 0 ? 201 : 77);
-            label(r.x + r.w / 2, r.y + 24, i == 0 ? "▼  WET / YES" : "▲  CAPTURE / NO");
+            fontSize(17.0f);
+            fillColor(kInk);
+            label(r.x + r.w / 2, r.y + 30, i == 0 ? "WET / YES" : "CAPTURE / NO");
             fontSize(12.0f);
-            fillColor(138, 141, 153);
-            label(r.x + r.w / 2, r.y + 48, i == 0 ? "wet return on / off" : "tap holds · hold overdubs");
+            fillColor(kDim);
+            label(r.x + r.w / 2, r.y + 51, i == 0 ? "Wet return on / off" : "Tap to hold · hold to overdub");
         }
 
         if (fState.confirm_ms) {
@@ -313,7 +341,7 @@ public:
         if (kRightButton.inside(x, y)) { fHeld = (uint16_t)(1u << DC_RIGHT); return true; }
 
         for (int i = 0; i < 6; i++) {
-            if (kKnobHit[i].inside(x, y)) {
+            if (knobHit(i, x, y)) {
                 fDragKnob = i;
                 fDragY = y;
                 fState.panel_switch = 0;
@@ -367,7 +395,7 @@ public:
         const double dy = fDragY - ev.pos.getY();
         const int32_t steps = (int32_t)(dy / 8.0);
         if (!steps) return true;
-        fDragY += steps * 8.0;
+        fDragY -= steps * 8.0;
         stepEncoder(steps);
         return true;
     }
@@ -376,7 +404,7 @@ public:
     {
         const double x = ev.pos.getX(), y = ev.pos.getY();
         for (int i = 0; i < 6; i++) {
-            if (!kKnobHit[i].inside(x, y)) continue;
+            if (!knobHit(i, x, y)) continue;
             fState.panel_switch = 0;
             fState.selected = dc_panel_knobs[i];
             stepEncoder(ev.delta.getY() < 0 ? 1 : -1);

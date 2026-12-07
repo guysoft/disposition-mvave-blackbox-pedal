@@ -2,6 +2,13 @@
 
 ## Desktop plugins (VST3 / CLAP / LV2)
 
+- The Linux VST3 editor now loads and selects DPF's bundled NanoVG font;
+  knob captions follow the current effect mapping. Verified with the
+  [isolated REAPER screenshot skill](.opencode/skill/capturing-reaper-vst/SKILL.md).
+- Desktop plugin v0.6.0 uses the
+  [pedal Performance palette](docs/images/desktop-pedal-palette-mock.svg)
+  at 720×640, fixes accumulated mouse-drag steps, and makes the Clock
+  pointer follow the stepped clock when active. No firmware changes.
 - The pedal engine now builds as DPF plugins for Linux, Windows and macOS from
   the same realtime.c/controls.c sources. A NanoVG panel drives the shared
   control state (knobs, mode selectors, DIPs, capture/overdub footswitches and

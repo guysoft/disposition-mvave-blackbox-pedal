@@ -28,6 +28,13 @@ bundles into your plugin folders — the archive's `README.txt` lists the paths.
 The plugin is unsigned on macOS; allow it after the first host scan. No pedal is
 required.
 
+On Linux x86‑64, close REAPER and run `./install_plugin.sh` for the latest
+stable VST3 or `./install_plugin.sh --pre` for the latest prerelease. The
+installer needs `curl` and `jq`, backs up any previous Disposition VST3,
+and installs to `~/.vst3`. For a local build, run `make plugin` then
+`./install_plugin.sh --local`. Local mode uses the existing build without
+contacting GitHub.
+
 For stereo Stretch, turn **MISO** and **SPREAD** on under **DIP Switches**. Start with Wet off or routed to **Input** only. The held loop pans as you play over it; your guitar stays centered. **CLOCK** and the loop-side **MODIFY** change the pan speed.
 
 ## Installing on a pedal

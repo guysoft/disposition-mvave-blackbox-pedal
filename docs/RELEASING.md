@@ -35,6 +35,9 @@ pre-release. It never opens or writes a pedal.
    make plugin-release VERSION=v0.5.0
    ```
 
+   For a screenshot of the local Linux VST3 in REAPER, use the
+   [isolated capture skill](../.opencode/skill/capturing-reaper-vst/SKILL.md).
+
    CI builds the Linux, Windows x64 and macOS universal archives on their own
    runners and attaches them to the same tagged release. They need no pedal
    toolchain or donor firmware.
