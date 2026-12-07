@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PROJECT = "guysoft/disposition-mvave-blackbox-pedal"
 MODES = ("granular",)  # Releases ship the product profile only.
 
 
@@ -71,7 +72,35 @@ def notes(version, builds, source):
         "  distribution.",
         "",
     ]
+    lines += download_section(version)
     return "\n".join(lines)
+
+
+def download_section(version):
+    def asset(name):
+        return f"https://github.com/{PROJECT}/releases/download/{version}/{name}"
+
+    return [
+        "## 📥 What to download",
+        "",
+        "### 1. 🎛️ Pedal firmware",
+        f"[**Download the V17 firmware**]({asset('disposition-v17-granular-960.fwsc')})  ",
+        "For the M-VAVE ANN BlackBox V17. Experimental — back up your pedal first.",
+        "",
+        "### 2. 🌐 Try it online",
+        "[**Open disposition.kitch.win**](https://disposition.kitch.win/)  ",
+        "Runs in the browser. No install, no pedal.",
+        "",
+        "### 3. 🔌 Plugins — VST3, CLAP, LV2",
+        "Unzip, copy into your plugin folder, open in your DAW. No pedal needed.",
+        "",
+        f"- 🐧 **Linux** (x86_64) — [Download .tar.gz]({asset(f'disposition-plugins-linux-x86_64-{version}.tar.gz')})",
+        f"- 🍎 **macOS** (Intel + Apple silicon) — [Download .zip]({asset(f'disposition-plugins-macos-universal-{version}.zip')})",
+        f"- 🪟 **Windows** (x64) — [Download .zip]({asset(f'disposition-plugins-windows-x64-{version}.zip')})",
+        "",
+        f"Checksums, source and manifests: [**all release files**](https://github.com/{PROJECT}/releases/tag/{version}).",
+        "",
+    ]
 
 
 def main():
