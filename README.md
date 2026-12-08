@@ -38,6 +38,10 @@ and installs to `~/.vst3`. For a local build, run `make plugin` then
 `./install_plugin.sh --local`. Local mode uses the existing build without
 contacting GitHub.
 
+In the plugin panel, drag a knob up or right to increase it, or down or left
+to decrease it. The scroll wheel also works. In REAPER's generic FX view, the
+shared CLOCK is **Tape Clock**; **Clock** is for legacy modes.
+
 For stereo Stretch, turn **MISO** and **SPREAD** on under **DIP Switches**. Start with Wet off or routed to **Input** only. The held loop pans as you play over it; your guitar stays centered. **CLOCK** and the loop-side **MODIFY** change the pan speed.
 
 ## Installing on a pedal
