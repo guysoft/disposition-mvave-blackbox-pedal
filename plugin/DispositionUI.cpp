@@ -59,6 +59,8 @@ double nowSeconds()
 
 class DispositionUI : public UI
 {
+    enum class DragAxis { None, Horizontal, Vertical };
+
     dc_state fState;
     float fPushed[P_COUNT];
     uint16_t fHeld;
@@ -66,15 +68,36 @@ class DispositionUI : public UI
     double fInjectUntil;
     double fLastTick;
     int fDragKnob;
-    double fDragY;
+    DragAxis fDragAxis;
+    double fDragX, fDragY;
+    int fDragParam;
 
-    void pushParams()
+    void finishDrag()
+    {
+        if (fDragParam >= 0)
+            editParameter(static_cast<uint32_t>(fDragParam), false);
+        fDragParam = fDragKnob = -1;
+        fDragAxis = DragAxis::None;
+    }
+
+    void pushParams(bool encoder = false)
     {
         for (uint32_t i = 0; i < P_COUNT; i++) {
             const float value = paramFromDr(fState.params, i);
             if (value != fPushed[i]) {
+                const bool dragging = encoder && fDragKnob >= 0;
+                if (encoder && static_cast<int>(i) != fDragParam) {
+                    if (dragging && fDragParam >= 0)
+                        editParameter(static_cast<uint32_t>(fDragParam), false);
+                    editParameter(i, true);
+                    if (dragging) {
+                        fDragParam = static_cast<int>(i);
+                    }
+                }
                 fPushed[i] = value;
                 setParameterValue(i, value);
+                if (encoder && !dragging)
+                    editParameter(i, false);
             }
         }
     }
@@ -149,14 +172,15 @@ class DispositionUI : public UI
     {
         if (!steps) return;
         dc_tick(&fState, fHeld, steps);
-        pushParams();
+        pushParams(true);
         repaint();
     }
 
 public:
     DispositionUI()
         : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT),
-          fHeld(0), fInjected(0), fInjectUntil(0), fLastTick(0), fDragKnob(-1), fDragY(0)
+          fHeld(0), fInjected(0), fInjectUntil(0), fLastTick(0),
+          fDragKnob(-1), fDragAxis(DragAxis::None), fDragX(0), fDragY(0), fDragParam(-1)
     {
         loadSharedResources();
         dc_init(&fState, defaultParams());
@@ -351,6 +375,7 @@ public:
     {
         if (ev.button != 1) return false;
         const double x = ev.pos.getX(), y = ev.pos.getY();
+        if (!ev.press) finishDrag();
 
         if (fState.confirm_ms) {
             const Rect yes = {150, 330, 180, 56}, no = {390, 330, 180, 56};
@@ -361,7 +386,6 @@ public:
 
         if (!ev.press) {
             fHeld = 0;
-            fDragKnob = -1;
             return true;
         }
         if (kLeftButton.inside(x, y)) { fHeld = (uint16_t)(1u << DC_LEFT); return true; }
@@ -370,6 +394,7 @@ public:
         for (int i = 0; i < 6; i++) {
             if (knobHit(i, x, y)) {
                 fDragKnob = i;
+                fDragX = x;
                 fDragY = y;
                 fState.panel_switch = 0;
                 fState.selected = dc_panel_knobs[i];
@@ -419,10 +444,18 @@ public:
     bool onMotion(const MotionEvent& ev) override
     {
         if (fDragKnob < 0) return false;
+        constexpr double pixelsPerStep = 8.0;
+        const double dx = ev.pos.getX() - fDragX;
         const double dy = fDragY - ev.pos.getY();
-        const int32_t steps = (int32_t)(dy / 8.0);
+        if (fDragAxis == DragAxis::None) {
+            if (std::fabs(dx) < pixelsPerStep && std::fabs(dy) < pixelsPerStep) return true;
+            fDragAxis = std::fabs(dx) > std::fabs(dy) ? DragAxis::Horizontal : DragAxis::Vertical;
+        }
+        const bool horizontal = fDragAxis == DragAxis::Horizontal;
+        const int32_t steps = (int32_t)((horizontal ? dx : dy) / pixelsPerStep);
         if (!steps) return true;
-        fDragY -= steps * 8.0;
+        if (horizontal) fDragX += steps * pixelsPerStep;
+        else fDragY -= steps * pixelsPerStep;
         stepEncoder(steps);
         return true;
     }
@@ -432,9 +465,10 @@ public:
         const double x = ev.pos.getX(), y = ev.pos.getY();
         for (int i = 0; i < 6; i++) {
             if (!knobHit(i, x, y)) continue;
+            if (fDragKnob >= 0 || ev.delta.getY() == 0) return true;
             fState.panel_switch = 0;
             fState.selected = dc_panel_knobs[i];
-            stepEncoder(ev.delta.getY() < 0 ? 1 : -1);
+            stepEncoder(ev.delta.getY() > 0 ? 1 : -1);
             return true;
         }
         return false;

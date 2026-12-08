@@ -11,6 +11,11 @@
 - Run `make test` after every feature or behavior change and before deployment.
   This includes the browser reverb artifact regression. Add a focused regression
   for new audio behavior or an artifact fix, and report any checks you cannot run.
+- For changes to desktop knob gestures or their parameter mappings, run
+  `REAPER_TEST_KNOBS=1 bash tools/screenshot_reaper_vst.sh` against the built
+  Linux VST3 (set `REAPER_BIN` if needed). This checks real editor gestures
+  against REAPER's parameter values in a separate session; `make test` covers
+  shared audio behavior separately.
 - Identify float reference DSP separately from target-optimized processing.
 - Always label synthetic/offline audio and approximated visualization.
 - New Python behavior uses pytest tests; dependencies use uv.
