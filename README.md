@@ -1,6 +1,6 @@
 # Disposition
 
-An ambient micro-looper for the M‑VAVE ANN BlackBox V17. Catch a phrase you’ve already played, stretch or reverse it, and run it through reverb, delay, or pitch-shifted snippets.
+An ambient micro-looper + we channel for the M‑VAVE ANN BlackBox V17. Catch a phrase you’ve already played, stretch or reverse it, and run it through reverb, delay, or pitch-shifted snippets.
 
 There is also a web version, VST3, CLAP and LV2 plugins you an use in your DAW.
 
@@ -10,6 +10,7 @@ There is also a web version, VST3, CLAP and LV2 plugins you an use in your DAW.
 
 *Performance screen rendered from the firmware, with a simulated battery reading.*
 
+This pedal is a work in progress, there is still stuff to add, but basic functionally is in place and you an totally play around with it with your pedal and DAW.
 ## How to use it
 
 1. Play a phrase. The looper records in the background while listening.
@@ -47,6 +48,15 @@ The V17 granular build includes [two-way USB audio](docs/FIRMWARE.md#usb-audio-g
 
 The [browser firmware checker](https://disposition.kitch.win/installer/) can check your pedal and firmware file. It does not flash yet.
 
+Donate
+------
+Disposition is 100% free and open source and maintained by Guy Sheffer. If it's helping your life, your gigs or makes you happy, please consider making a donation. It means I can code more and worry less about my balance. Any amount counts.
+
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=26VJ9MSBH3V3W&source=url)
+
 ## License
 
 Original code is [GPL‑3.0-only](LICENSE). Bundled components retain their own licenses; see [Credits](CREDITS.md) and [source references](docs/REFERENCES.md).
+
+
+Code contribution would be appreciated!
