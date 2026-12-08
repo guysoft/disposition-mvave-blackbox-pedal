@@ -2,6 +2,8 @@
 
 An ambient micro-looper for the M‑VAVE ANN BlackBox V17. Catch a phrase you’ve already played, stretch or reverse it, and run it through reverb, delay, or pitch-shifted snippets.
 
+There is also a web version, VST3, CLAP and LV2 plugins you an use in your DAW.
+
 **[Try Disposition in your browser](https://disposition.kitch.win/)** — click **Start audio**. No pedal needed.
 
 ![Disposition Performance screen with six knobs, three switches, and a held Tape loop](docs/images/performance.png)
