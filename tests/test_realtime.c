@@ -8,6 +8,81 @@
 #include <string.h>
 
 static dr_engine engine, same;
+static int32_t held_wet[8192];
+
+static void test_wet_freeze(void)
+{
+    for (uint32_t mode = DR_WET_DELAY; mode < DR_WET_MODES; mode++) {
+        dr_init(&engine);
+        dr_params p = engine.params;
+        p.wet_mode = mode;
+        p.delay_ms = p.slip_ms = 70;
+        p.feedback = p.reverb = 0;
+        p.slip_pitch = 0;
+        p.loop_mode = DR_LOOP_TAPE;
+        dr_configure(&engine, p);
+        for (uint32_t i = 0; i < 50000; i++)
+            dr_process(&engine, (int16_t)(5000 * sin(i * 0.11) + (i % 807 < 13 ? 8000 : 0)));
+        same = engine;
+        p.wet_frozen = 1;
+        dr_configure(&engine, p);
+        dr_configure(&same, p);
+        for (unsigned i = 0; i < 9000; i++) {
+            dr_process(&engine, 0);
+            dr_process(&same, i % 2 ? 25000 : -15000);
+            assert(engine.wet_last == same.wet_last); /* post-hold input never enters the Wet return */
+        }
+        uint32_t period = mode == DR_WET_DELAY ? engine.delay_length : engine.reverb_hold_length;
+        /* The Slip head restarts one crossfade early, independently of history. */
+        if (mode == DR_WET_SLIP) {
+            while (engine.slip_next) dr_process(&engine, 0);
+            dr_process(&engine, 0);
+            period = engine.slip_next + 1u;
+        }
+        assert(period && period <= sizeof(held_wet) / sizeof(*held_wet));
+        double energy = 0;
+        for (uint32_t i = 0; i < period; i++) {
+            dr_process(&engine, 0);
+            held_wet[i] = engine.wet_last;
+            energy += (double)engine.wet_last * engine.wet_last;
+        }
+        assert(energy > 10000);
+        for (uint32_t i = 0; i < 5u * period; i++) {
+            dr_process(&engine, 0);
+            assert(engine.wet_last == held_wet[i % period]);
+        }
+        if (mode == DR_WET_SLIP) {
+            uint32_t write = engine.slip_write;
+            p.slip_pitch = -13;
+            dr_configure(&engine, p);
+            for (uint32_t i = 0; i < period * 3u; i++) dr_process(&engine, 12345);
+            assert(engine.slip_write == write);
+            assert(engine.slip_voices[0].step == -131072 && engine.slip_voices[1].step == -131072);
+            assert(!memcmp(engine.wet_history, same.wet_history, sizeof(engine.wet_history)));
+        }
+        if (mode == DR_WET_REVERB) {
+            p.reverb = 24576;
+            dr_configure(&engine, p);
+            for (uint32_t i = 0; i < DR_RATE * 20u; i++) dr_process(&engine, 0);
+            p.reverb = 0;
+            dr_configure(&engine, p);
+            for (uint32_t i = 0; i < 3u * period; i++) dr_process(&engine, 0);
+            double smeared = 0, delta = 0;
+            for (uint32_t i = 0; i < period; i++) {
+                dr_process(&engine, 0);
+                smeared += (double)engine.wet_last * engine.wet_last;
+                int32_t error = engine.wet_last - held_wet[(i + DR_RATE * 20u) % period];
+                delta += (double)error * error;
+            }
+            assert(smeared > energy * 0.65 && smeared < energy * 1.35);
+            assert(delta > energy / 4);
+        }
+        p.wet_frozen = 0;
+        dr_configure(&engine, p);
+        for (unsigned i = 0; i < 20000; i++) dr_process(&engine, 11700);
+        assert(!engine.wet_was_frozen && !engine.wet_fade);
+    }
+}
 
 static void test_usb_input_to_loop(void)
 {
@@ -1271,6 +1346,7 @@ int main(void)
     assert(engine.grains[active].duration == before.duration * 2);
     test_delay();
     test_slip();
+    test_wet_freeze();
     test_tape();
     test_shared_clock();
     test_shared_grains();

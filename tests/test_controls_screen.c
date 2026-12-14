@@ -240,9 +240,57 @@ static void test_simultaneous_stomps(void)
     dc_init(&state, engine.params);
     for (uint32_t i = 0; i < 32; i++)
         dc_tick(&state, (1u << DC_LEFT) | (1u << DC_RIGHT), 0);
-    assert(state.params.wet_off && !state.params.frozen);
+    assert(!state.params.wet_off && !state.params.frozen);
     for (uint32_t i = 0; i < 11; i++) dc_tick(&state, 0, 0);
     assert(state.params.wet_off && state.params.frozen && !state.params.bypass);
+}
+
+static void wet_press(dc_state *state, unsigned ms)
+{
+    for (unsigned i = 0; i < ms; i++) dc_tick(state, 1u << DC_LEFT, 0);
+}
+
+static void wet_release(dc_state *state)
+{
+    for (unsigned i = 0; i < 11; i++) dc_tick(state, 0, 0);
+}
+
+static void test_wet_freeze_gestures(void)
+{
+    dc_state state;
+    dc_init(&state, engine.params);
+    dc_set_wet_mode(&state, DR_WET_REVERB);
+    wet_press(&state, DC_TAP_MAX + 30);
+    wet_release(&state);
+    assert(!state.params.wet_off && !state.params.wet_frozen);
+    wet_press(&state, 2 * DC_WET_HOLD);
+    assert(state.params.wet_frozen && !state.params.frozen && !state.params.wet_off);
+    wet_release(&state);
+    assert(!state.params.wet_frozen && !state.params.wet_off);
+    state.latch = 1;
+    wet_press(&state, DC_WET_HOLD + 20);
+    wet_release(&state);
+    assert(state.params.wet_frozen);
+    wet_press(&state, 2 * DC_WET_HOLD);
+    wet_release(&state);
+    assert(!state.params.wet_frozen && !state.params.wet_off);
+    wet_press(&state, DC_WET_HOLD + 20);
+    wet_release(&state);
+    press(&state, DC_LEFT);
+    assert(!state.params.wet_frozen && state.params.wet_off);
+    wet_press(&state, DC_WET_HOLD + 20);
+    wet_release(&state);
+    assert(!state.params.wet_frozen && state.params.wet_off);
+    press(&state, DC_LEFT);
+    wet_press(&state, DC_WET_HOLD + 20);
+    wet_release(&state);
+    dc_set_wet_mode(&state, DR_WET_SLIP);
+    assert(!state.params.wet_frozen && !state.params.wet_off);
+    state.latch = 0;
+    wet_press(&state, DC_WET_HOLD + 20);
+    state.confirm_ms = DC_CONFIRM_MS;
+    wet_release(&state);
+    assert(!state.params.wet_frozen && !state.params.wet_off && state.confirm_ms);
 }
 
 static void test_overdub_gesture(void)
@@ -479,6 +527,7 @@ int main(void)
 {
     dr_init(&engine);
     test_overdub_gesture();
+    test_wet_freeze_gestures();
     test_stretch_latch();
     test_overdub_dead_zone();
     test_latch_survives_env();

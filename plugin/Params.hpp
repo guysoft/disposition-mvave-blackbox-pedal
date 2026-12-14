@@ -11,7 +11,7 @@ enum ParamIndex {
     P_CLOCK_MS, P_FROZEN, P_BYPASS, P_DELAY_MS, P_FEEDBACK, P_SLIP_MS, P_SLIP_PITCH,
     P_WET_MODE, P_LOOP_MODE, P_TAPE_CLOCK, P_TAPE_LENGTH, P_TAPE_SPEED,
     P_SHARED_CLOCK, P_WET_OFF, P_ROUTING, P_SLICE_LENGTH, P_LOOP_MODIFY,
-    P_OVERDUB, P_MISO, P_SPREAD, P_COUNT
+    P_OVERDUB, P_MISO, P_SPREAD, P_WET_FREEZE, P_COUNT
 };
 
 struct ParamSpec {
@@ -54,6 +54,7 @@ inline ParamSpec paramSpec(uint32_t index)
         {"Overdub", "overdub", 0, 0, 1, true},
         {"MISO", "miso", 0, 0, 1, true},
         {"Spread", "spread", 0, 0, 1, true},
+        {"Wet Freeze", "wet_frozen", 0, 0, 1, true},
     };
     return specs[index < P_COUNT ? index : 0];
 }
@@ -92,6 +93,7 @@ inline dr_params defaultParams()
         case P_OVERDUB: p.overdub = (uint8_t)s.def; break;
         case P_MISO: p.miso = (uint8_t)s.def; break;
         case P_SPREAD: p.spread = (uint8_t)s.def; break;
+        case P_WET_FREEZE: p.wet_frozen = (uint8_t)s.def; break;
         default: break;
         }
     }
@@ -153,6 +155,7 @@ inline float paramFromDr(const dr_params& p, uint32_t index)
     case P_OVERDUB: return (float)p.overdub;
     case P_MISO: return (float)p.miso;
     case P_SPREAD: return (float)p.spread;
+    case P_WET_FREEZE: return (float)p.wet_frozen;
     default: return 0.0f;
     }
 }
@@ -192,6 +195,7 @@ inline void paramToDr(dr_params& p, uint32_t index, float v)
     case P_OVERDUB: p.overdub = v >= 0.5f ? 1 : 0; break;
     case P_MISO: p.miso = v >= 0.5f ? 1 : 0; break;
     case P_SPREAD: p.spread = v >= 0.5f ? 1 : 0; break;
+    case P_WET_FREEZE: p.wet_frozen = v >= 0.5f ? 1 : 0; break;
     default: break;
     }
 }

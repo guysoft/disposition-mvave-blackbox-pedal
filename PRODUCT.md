@@ -24,8 +24,9 @@
   in that preview is not implemented.
 - First target implementation: ~1.49 s mono, eight fixed-point grains, simple
   delay/damped-comb reverb and shared software 50/100/200% Clock.
-- Initial left footswitch bypasses the whole digital effect; right toggles
-  capture. Independent Space bypass and hold gestures remain deferred.
+- In the granular build the left footswitch taps to bypass Wet and holds to
+  freeze the selected effect. The right footswitch remains independent.
+  LATCH makes both hold actions tap-free: one hold starts, another ends.
 - Rate-converted effect bandwidth and simple spatial algorithms are explicit
   first-build compromises.
 - HOME cycles Advanced, Pedal, Switches and DIPs. The granular build can select

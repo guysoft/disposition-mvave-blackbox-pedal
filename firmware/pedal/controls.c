@@ -100,6 +100,12 @@ static void dc_panel_move(dc_state *s, int direction)
     s->selected = dc_panel_knobs[0];
 }
 
+void dc_set_wet_mode(dc_state *s, uint32_t mode)
+{
+    if (s->params.wet_mode != mode) s->params.wet_frozen = 0;
+    s->params.wet_mode = mode;
+}
+
 int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
 {
     uint16_t old = s->stable;
@@ -118,8 +124,11 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         /* Consume both the press and its eventual release. Only a fresh,
          * unambiguous LEFT press can discard the loop. */
         s->right_hold = DC_DUB_HOLD;
+        s->left_hold = DC_WET_HOLD;
         s->panel_hold = 0;
-        if (!pressed && !encoder) return --s->confirm_ms == 0;
+        int thaw = !(s->stable & left) && !s->latch && s->params.wet_frozen;
+        if (thaw) s->params.wet_frozen = 0;
+        if (!pressed && !encoder) return --s->confirm_ms == 0 || thaw;
         s->confirm_ms = 0;
         if (pressed == left && s->stable == left &&
             (raw & ((1u << DC_KEYS) - 1u)) == left && !encoder) {
@@ -144,9 +153,25 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         s->params.frozen ^= 1u;
         tapped = 1;
     }
-    if (pressed & left) {
-        if (s->passthrough) s->params.bypass ^= 1u;
-        else s->params.wet_off ^= 1u;
+    int wet_changed = 0;
+    if (s->passthrough) {
+        if (pressed & left) s->params.bypass ^= 1u;
+    } else if (s->stable & left) {
+        if (pressed & left) s->left_hold = 0;
+        if (s->left_hold < DC_WET_HOLD && ++s->left_hold == DC_WET_HOLD &&
+            !s->params.wet_off && !s->params.bypass && s->params.wet_mode != DR_WET_BASELINE) {
+            s->params.wet_frozen = s->latch ? !s->params.wet_frozen : 1u;
+            wet_changed = 1;
+        }
+    } else if (old & left) {
+        if (s->left_hold < DC_TAP_MAX) {
+            s->params.wet_off ^= 1u;
+            s->params.wet_frozen = 0;
+            wet_changed = 1;
+        } else if (!s->latch && s->params.wet_frozen) {
+            s->params.wet_frozen = 0;
+            wet_changed = 1;
+        }
     }
     int eligible = !s->passthrough && dr_can_overdub(&s->params);
     /* Overdub stays latched until the footswitch is held again; only
@@ -156,7 +181,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
     else if (held) s->overdub_latched ^= 1u;
     uint8_t dub = eligible && (s->latch ? s->overdub_latched :
                   (s->stable & right) ? s->right_hold == DC_DUB_HOLD : (raw & DC_VIRTUAL_DUB) != 0);
-    int changed = tapped || dub != s->params.overdub;
+    int changed = wet_changed || tapped || dub != s->params.overdub;
     s->params.overdub = dub;
     if (dub) s->loop_layered = 1;
     if (pressed & (1u << DC_HOME)) {
@@ -178,6 +203,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             case DC_DIP_LATCH:
                 s->latch ^= 1u;
                 s->overdub_latched = s->params.overdub = 0;
+                s->params.wet_frozen = 0;
                 break;
             case DC_DIP_MISO: s->params.miso ^= 1u; break;
             case DC_DIP_SPREAD: s->params.spread ^= 1u; break;
@@ -197,7 +223,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
         int32_t last = DC_SWITCH_ROWS - 1;
         if (pressed & (1u << DC_PUSH)) {
             if (s->wet_picker) {
-                s->params.wet_mode = s->params.shared_clock ? dc_wet_modes[s->wet_choice] : s->wet_choice;
+                dc_set_wet_mode(s, s->params.shared_clock ? dc_wet_modes[s->wet_choice] : s->wet_choice);
                 s->wet_picker = 0;
             } else if (s->route_picker) {
                 s->params.routing = s->route_choice;
@@ -270,7 +296,7 @@ int dc_tick(dc_state *s, uint16_t raw, int32_t encoder)
             if (!s->passthrough && encoder) {
                 if (cursor == DC_PANEL_WET) {
                     uint32_t choice = (uint32_t)dc_clamp((int32_t)dc_wet_index(s->params.wet_mode) + encoder, 0, 2);
-                    s->params.wet_mode = s->params.shared_clock ? dc_wet_modes[choice] : choice;
+                    dc_set_wet_mode(s, s->params.shared_clock ? dc_wet_modes[choice] : choice);
                 } else if (cursor == DC_PANEL_ROUTE && s->params.shared_clock && s->params.loop_mode != DR_LOOP_GRAINS) {
                     s->params.routing = (uint8_t)dc_clamp(s->params.routing + encoder, 0, DR_ROUTES - 1);
                 } else if (cursor == DC_PANEL_LOOP) {

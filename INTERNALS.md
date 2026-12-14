@@ -174,6 +174,20 @@ a quiet shifted copy using a fixed-point quadrature pair. Its oscillator
 runs on the wet tick, so CLOCK also changes the offset. This is not an
 octave pitch shifter, and no proprietary algorithm is assumed.
 
+## Wet Freeze
+
+Wet Freeze is independent of the micro-looper's capture flag. Delay
+recirculates the current echo at exact unity without accepting input.
+Slip keeps the last launched source window and starts overlapping heads on
+that same window at the current pitch and direction. Reverb uses the
+otherwise idle Wet history to hold one TIME-scaled window of its actual
+return, including a tail after the input has gone silent. Three allpass
+stages write the smeared sound back into the hold; there is no unmodified
+copy under the smear. The same history array is reused across modes; no
+additional PCM allocation or copy on the freeze edge. Reverb and Slip
+window sizes stay fixed while held, but the shared CLOCK still affects
+playback. These window choices and smear topology are approximations.
+
 ## Browser deployment
 
 The front panel uses the firmware LCD unchanged (240 × 240, displayed up to
