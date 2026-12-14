@@ -27,10 +27,40 @@ test("virtual FX and CAB LEDs read the firmware snapshot, not shortcut presses",
   };
   assert.equal(step(0), 1);
   assert.equal(step(1 << 1), 1); // FX selects a parameter, not Wet state.
-  assert.equal(step(1 << 7), 0);
+  assert.equal(step(1 << 7), 1); // Wet commits on release too.
   assert.equal(step(1 << 8), 0); // Capture commits on release.
   assert.equal(step(0), 2);
   assert.equal(step(1 << 6), 2); // CAB focus does not change the loop LED.
+});
+
+test("browser Wet hold sustains Reverb without capturing the micro-loop", () => {
+  const rate = 48000;
+  const worklet = makeWorklet(rate);
+  const input = new Float32Array(128), output = new Float32Array(128);
+  const send = data => worklet.port.onmessage({data});
+  const render = seconds => {
+    const blocks = Math.ceil(seconds * rate / output.length);
+    let power = 0;
+    for (let i = 0; i < blocks; i++) {
+      worklet.process([[input]], [[output]]);
+      for (const x of output) power += x * x;
+    }
+    return Math.sqrt(power / (blocks * output.length));
+  };
+  send({source: "live"});
+  for (let i = 0; i < input.length; i++) input[i] = 0.2 * Math.sin(i * Math.PI / 32);
+  render(1);
+  send({key: 7, down: true});
+  render(0.55);
+  input.fill(0);
+  const first = render(1), later = render(4);
+  assert.ok(first > 0.005 && later > first * 0.7 && later < first * 1.3);
+  assert.equal(worklet.core.emu_hold(), 0, "Wet freeze must not stop the listening micro-looper");
+  send({key: 7, down: false});
+  render(5);
+  assert.ok(render(0.5) < first * 0.05, "release must restore normal decay");
+  worklet.core.emu_snapshot();
+  assert.equal(worklet.core.emu_leds(), 1, "the long press must not toggle Wet bypass");
 });
 
 test("browser sends the same nonzero signal to both outputs by default", () => {

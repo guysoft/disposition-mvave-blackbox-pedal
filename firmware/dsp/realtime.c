@@ -145,6 +145,8 @@ void dr_configure(dr_engine *engine, dr_params p)
         for (uint32_t i = 0; i < 4; i++) engine->comb_damp[i] = 0;
     }
     if (p.wet_mode >= DR_WET_MODES) p.wet_mode = DR_WET_BASELINE;
+    int wet_changed = clock_path_changed || engine->params.wet_mode != p.wet_mode;
+    p.wet_frozen = p.wet_frozen && !p.wet_off && !p.bypass && p.wet_mode != DR_WET_BASELINE;
     if ((p.wet_mode == DR_WET_REVERB || engine->params.wet_mode == DR_WET_REVERB) &&
         (clock_path_changed || engine->params.wet_mode != p.wet_mode)) {
         engine->space_age = 0;
@@ -162,6 +164,7 @@ void dr_configure(dr_engine *engine, dr_params p)
     p.slip_pitch = dr_limit(p.slip_pitch, DR_SLIP_MIN_PITCH, DR_SLIP_MAX_PITCH);
     if (p.wet_mode == DR_WET_SLIP && (clock_path_changed || engine->params.wet_mode != p.wet_mode)) {
         engine->slip_write = engine->slip_filled = engine->slip_next = 0;
+        engine->slip_start = engine->slip_length = 0;
         engine->slip_voices[0].duration = engine->slip_voices[1].duration = 0;
     }
     if (p.wet_mode == DR_WET_DELAY) {
@@ -170,6 +173,10 @@ void dr_configure(dr_engine *engine, dr_params p)
             engine->delay_length = engine->delay_target;
             engine->delay_fade = engine->delay_filled = engine->wet_delay_write = 0;
         }
+    }
+    if (wet_changed) {
+        engine->reverb_hold_length = engine->reverb_hold_age = 0;
+        engine->wet_was_frozen = engine->wet_fade = 0;
     }
     int32_t old_clock = engine->params.clock_milli;
     if (!p.shared_clock && old_clock > 0 && p.clock_milli != old_clock) {
@@ -273,6 +280,58 @@ static int32_t dr_reverb_read(const int16_t *ring, uint32_t mask, uint32_t age, 
     return a + (b - a) * (int32_t)(delay & 255u) / 256;
 }
 
+enum { DR_REVERB_HISTORY = 8192, DR_FREEZE_FADE = 64 };
+
+static uint32_t dr_reverb_size(uint32_t time)
+{
+    uint32_t size = 49152u + time / 96u; /* 0.75–1.75, Q16 */
+    if (time > 18432u * 256u)
+        size += (time - 18432u * 256u) / 128u; /* Extra space in the last quarter. */
+    return size;
+}
+
+static int32_t dr_reverb_freeze(dr_engine *e)
+{
+    if (!e->reverb_hold_length) return 0;
+    uint32_t age = e->reverb_hold_age++;
+    uint32_t at = (e->reverb_hold_start + e->reverb_hold_at) & (DR_REVERB_HISTORY - 1u);
+    int32_t x = e->wet_history[at];
+
+    /* Recirculate through three allpasses. Their lattice rotations are unity
+     * gain in the ideal case; the stages actually rewrite the held waveform.
+     * At zero smear the rotations are identities on the audio, not a dry
+     * crossfade to a backup of the original. Use the spare Wet ring space. */
+    static const uint16_t lengths[] = {73, 149, 307};
+    e->reverb_hold_smear += (e->params.reverb * 256 - e->reverb_hold_smear) / 256;
+    int32_t t = e->reverb_hold_smear / 768; /* Q15 tan(theta/2), at most 0.25. */
+    int32_t s = t ? t * 65536 / (32768 + t * t / 32768) : 0; /* Q15 sin(theta) */
+    for (uint32_t k = 0; k < 3; k++) {
+        uint32_t slot = DR_REVERB_HISTORY + k * 512u + (age & 511u);
+        if (!t) {
+            e->wet_history[slot] = 0;
+            continue;
+        }
+        int32_t d = age < lengths[k] ? 0 :
+            e->wet_history[DR_REVERB_HISTORY + k * 512u + ((age - lengths[k]) & 511u)];
+        /* A rotation via three lifting steps; round symmetrically so quiet
+         * sustained audio does not systematically lose a bit on every pass. */
+        int32_t a = t * d;
+        x += (a + (a < 0 ? -16384 : 16384)) / 32768;
+        int32_t b = s * x;
+        d = (b + (b < 0 ? -16384 : 16384)) / 32768 - d;
+        a = t * d;
+        x -= (a + (a < 0 ? -16384 : 16384)) / 32768;
+        e->wet_history[slot] = dr_sat(d);
+    }
+    e->wet_history[at] = dr_sat(x);
+    if (age && !e->reverb_hold_at)
+        e->reverb_hold_seam = e->wet_last - x;
+    if (e->reverb_hold_at < DR_FREEZE_FADE)
+        x += e->reverb_hold_seam * (int32_t)(DR_FREEZE_FADE - e->reverb_hold_at) / DR_FREEZE_FADE;
+    if (++e->reverb_hold_at == e->reverb_hold_length) e->reverb_hold_at = 0;
+    return x;
+}
+
 static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
 {
     static const uint16_t taps[] = {937, 1783, 2861, 4187};
@@ -297,17 +356,26 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
     };
     static const uint16_t pickup[] = {109, 179, 233, 311, 151, 283, 379, 463};
     static const uint8_t steps[] = {2, 5, 3, 7, 4, 8, 5, 11};
+    if (e->params.wet_frozen) {
+        if (!e->wet_was_frozen) {
+            /* One repeat window based on the longest tap. Include the actual
+             * wet return, even when the source has gone silent but the tank
+             * still has a tail. Do not copy or clear PCM in the audio thread. */
+            uint32_t length = (taps[3] * dr_reverb_size(e->reverb_time)) >> 16;
+            e->reverb_hold_length = length < e->reverb_age ? length : e->reverb_age;
+            e->reverb_hold_start = (e->reverb_age - e->reverb_hold_length) & (DR_REVERB_HISTORY - 1u);
+            e->reverb_hold_at = e->reverb_hold_age = 0;
+            e->reverb_hold_smear = e->reverb_hold_seam = 0;
+            if (e->reverb_hold_length < DR_FREEZE_FADE) e->reverb_hold_length = 0;
+        }
+        return dr_reverb_freeze(e);
+    }
     uint32_t age = e->reverb_age++;
     /* Slew moving taps and the wet morph without resetting the tail. */
     e->reverb_time += ((int32_t)((uint32_t)e->params.delay * 256u) - (int32_t)e->reverb_time) / 256;
     e->reverb_smear += ((int32_t)((uint32_t)e->params.reverb * 256u) - (int32_t)e->reverb_smear) / 128;
     int32_t smear = (int32_t)((e->reverb_smear + 128u) >> 8);
-    uint32_t size = 49152u + e->reverb_time / 96u; /* 0.75–1.75, Q16 */
-    /* Extra space only in the last quarter of TIME; stay inside both rings. */
-    if (e->reverb_time > 18432u * 256u) {
-        uint32_t extra = e->reverb_time - 18432u * 256u;
-        size += extra / 128u; /* up to 1.9375x */
-    }
+    uint32_t size = dr_reverb_size(e->reverb_time);
     uint32_t decay_position = e->reverb_time >> 8;
     uint32_t row = decay_position / 3072u;
     if (row > 7u) row = 7u;
@@ -391,7 +459,9 @@ static int32_t dr_wet_reverb(dr_engine *e, int16_t input)
     tail /= 3;
     int32_t tap_gain = 32768 - smear;            /* 1.0 -> 0.25 */
     int32_t wash = tail + near;
-    return early * tap_gain / 32768 + wash / 24576 * smear + wash % 24576 * smear / 24576;
+    int32_t wet = early * tap_gain / 32768 + wash / 24576 * smear + wash % 24576 * smear / 24576;
+    e->wet_history[age & (DR_REVERB_HISTORY - 1u)] = dr_sat(wet);
+    return wet;
 }
 
 static int32_t dr_delay_tap(const dr_engine *engine, uint32_t length)
@@ -415,8 +485,8 @@ static int32_t dr_delay_echo(dr_engine *engine, int16_t input)
         echo += (next - echo) * (int32_t)(DR_TAP_FADE - engine->delay_fade) / (int32_t)DR_TAP_FADE;
         if (!engine->delay_fade) engine->delay_length = engine->delay_next;
     }
-    engine->wet_history[engine->wet_delay_write] =
-        dr_sat(input + echo * engine->params.feedback / 32768);
+    engine->wet_history[engine->wet_delay_write] = engine->params.wet_frozen ?
+        (int16_t)echo : dr_sat(input + echo * engine->params.feedback / 32768);
     engine->wet_delay_write = (engine->wet_delay_write + 1u) & 16383u;
     if (engine->delay_filled < 16384u) engine->delay_filled++;
     return echo;
@@ -429,21 +499,29 @@ static int32_t dr_slip(dr_engine *engine, int16_t input)
         98193, 104032, 110218, 116772, 123715, 131072,
     };
     uint32_t write = engine->slip_write;
-    engine->wet_history[write] = input;
-    engine->slip_write = (write + 1u) & DR_MASK;
-    if (engine->slip_filled < DR_CAPACITY) engine->slip_filled++;
+    int frozen = engine->params.wet_frozen;
+    if (!frozen) {
+        engine->wet_history[write] = input;
+        engine->slip_write = (write + 1u) & DR_MASK;
+        if (engine->slip_filled < DR_CAPACITY) engine->slip_filled++;
+    }
 
     if (engine->slip_next) {
         engine->slip_next--;
     } else {
-        uint32_t length = (uint32_t)engine->params.slip_ms * dr_reference_rate(&engine->params) /
-                          (uint32_t)dr_effect_scale(&engine->params);
-        if (engine->slip_filled >= length) {
+        uint32_t length = frozen ? engine->slip_length :
+            (uint32_t)engine->params.slip_ms * dr_reference_rate(&engine->params) /
+            (uint32_t)dr_effect_scale(&engine->params);
+        if (length && engine->slip_filled >= length) {
+            if (!frozen) {
+                engine->slip_start = (write - (length - 1u)) & DR_MASK;
+                engine->slip_length = length;
+            }
             int32_t pitch = engine->params.slip_pitch;
             uint32_t rate = (uint32_t)semitone_q16[pitch < 0 ? -pitch - 1 : pitch];
             dr_grain *a = &engine->slip_voices[0];
             dr_grain *v = a->age >= a->duration ? a : &engine->slip_voices[1];
-            v->phase = ((pitch < 0 ? write : (write - (length - 1u)) & DR_MASK) << 16);
+            v->phase = ((engine->slip_start + (pitch < 0 ? length - 1u : 0u)) & DR_MASK) << 16;
             v->duration = ((length - 1u) << 16) / rate + 1u;
             v->step = pitch < 0 ? -(int32_t)rate : (int32_t)rate;
             v->age = 0;
@@ -467,6 +545,22 @@ static int32_t dr_slip(dr_engine *engine, int16_t input)
         v->age++;
     }
     return sum / (int32_t)DR_SLIP_FADE;
+}
+
+static int32_t dr_wet_tick(dr_engine *e, int16_t input)
+{
+    int32_t wet = e->params.wet_mode == DR_WET_DELAY ? dr_delay_echo(e, input) :
+                  e->params.wet_mode == DR_WET_SLIP ? dr_slip(e, input) :
+                  e->params.wet_mode == DR_WET_REVERB ? dr_wet_reverb(e, input) : 0;
+    if (e->wet_was_frozen != e->params.wet_frozen) {
+        e->wet_transition = e->wet_last - wet;
+        e->wet_fade = DR_FREEZE_FADE;
+        e->wet_was_frozen = e->params.wet_frozen;
+    }
+    if (e->wet_fade)
+        wet += e->wet_transition * e->wet_fade-- / DR_FREEZE_FADE;
+    e->wet_last = wet;
+    return wet;
 }
 
 static void dr_capture(dr_engine *engine, int16_t captured)
@@ -502,9 +596,7 @@ int16_t dr_process(dr_engine *engine, int16_t input)
     int shared = engine->params.shared_clock;
     uint32_t mode = engine->params.wet_mode;
     int separate_wet = mode != DR_WET_BASELINE;
-    int32_t live_wet = mode == DR_WET_SLIP ? dr_slip(engine, input) :
-                       mode == DR_WET_DELAY ? dr_delay_echo(engine, input) :
-                       mode == DR_WET_REVERB ? dr_wet_reverb(engine, input) : 0;
+    int32_t live_wet = separate_wet ? dr_wet_tick(engine, input) : 0;
     int32_t mix = engine->params.mix;
     int32_t dry_gain = mode == DR_WET_REVERB ? dr_reverb_dry_gain(mix) : 32767 - mix;
     int32_t wet_gain = mode == DR_WET_REVERB ? dr_reverb_wet_gain(mix) : mix;
@@ -869,10 +961,8 @@ static int16_t dr_routed_tape_tick(dr_engine *e, const dr_audio *a, int16_t dry,
 {
     int16_t feed = dr_sat(((int32_t)dry * a->route_input + tape * a->route_loop) /
                           (int32_t)DR_TAPE_RAMP);
-    int32_t wet = e->params.wet_mode == DR_WET_DELAY ? dr_delay_echo(e, feed) :
-                  e->params.wet_mode == DR_WET_SLIP ? dr_slip(e, feed) :
-                  e->params.wet_mode == DR_WET_REVERB ? dr_wet_reverb(e, feed) :
-                  dr_space(e, feed) - feed;
+    int32_t wet = e->params.wet_mode == DR_WET_BASELINE ?
+                  dr_space(e, feed) - feed : dr_wet_tick(e, feed);
     e->wet_level = dr_ramp(e->wet_level, e->params.wet_off ? 0 : DR_WET_RAMP);
     int16_t tail = dr_sat(wet * e->wet_level / (int32_t)DR_WET_RAMP);
     /* Only Listening prints effects. Overdub takes clean input in dr_tape_play. */

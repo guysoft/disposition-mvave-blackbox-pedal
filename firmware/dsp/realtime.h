@@ -39,6 +39,7 @@ typedef struct {
     uint8_t slice_length;
     int8_t loop_modify;
     uint8_t overdub, miso, spread;
+    uint8_t wet_frozen;
 } dr_params;
 typedef struct {
     uint32_t phase, age, duration, id;
@@ -46,7 +47,7 @@ typedef struct {
 } dr_grain;
 typedef struct {
     int16_t memory[DR_CAPACITY], delay_line[16384], comb[4][4096];
-    int16_t wet_history[DR_CAPACITY]; /* Delay and Slip never run together. */
+    int16_t wet_history[DR_CAPACITY]; /* Shared among mutually exclusive Wet modes. */
     uint16_t peaks[DR_WAVE];
     dr_grain grains[DR_GRAINS];
     dr_params params;
@@ -54,11 +55,16 @@ typedef struct {
     uint32_t delay_write, comb_write[4], space_age;
     uint32_t wet_delay_write, delay_length, delay_next, delay_target, delay_fade, delay_filled;
     uint32_t slip_write, slip_filled, slip_next;
+    uint32_t slip_start, slip_length;
     dr_grain slip_voices[2];
     int32_t comb_damp[4];
     uint32_t reverb_age, reverb_time, reverb_smear;
     int32_t reverb_low, reverb_damp[8];
     dr_reverb_shift reverb_shift;
+    uint32_t reverb_hold_at, reverb_hold_start, reverb_hold_length, reverb_hold_age;
+    int32_t reverb_hold_smear, reverb_hold_seam;
+    int32_t wet_last, wet_transition;
+    uint8_t wet_was_frozen, wet_fade;
     uint16_t tape_level, grain_level;
     uint16_t wet_level;
     uint16_t dub_level;

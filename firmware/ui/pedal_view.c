@@ -325,7 +325,7 @@ static void pv_draw_performance(uint16_t *pixels, const ds_view *view, const dc_
     unsigned leds = ds_status_leds(&view->params, enabled, view->loop_pulse);
     int wet_on = leds & DS_LED_WET;
     int loop_on = leds & DS_LED_LOOP;
-    pv_status_led(pixels, 47, wet_on ? "WET ON" : "WET OFF",
+    pv_status_led(pixels, 47, !wet_on ? "WET OFF" : view->params.wet_frozen ? "FROZEN" : "WET ON",
                   wet_on ? 0x27ff : 0x31a6, wet_on ? 0x12cf : 0x2165, 0x09a8);
     pv_status_led(pixels, 193, !enabled || view->params.bypass ? "LOOP N/A" : view->params.overdub ? "OVERDUB" :
              view->params.frozen ? "HELD" :
@@ -473,6 +473,7 @@ void pv_draw_panel(uint16_t *pixels, const ds_view *view, const dc_state *panel,
         const char *status = view->fault ? "MUTED" :
                              view->late || view->lcd_timeouts ? "CHECK" :
                              view->params.bypass ? "BYPASS" : view->params.wet_off ? "WET OFF" :
+                             view->params.wet_frozen ? "WET HOLD" :
                              view->params.frozen ? "HOLD" : "CAPTURE";
         pv_text(pixels, 184, 222, status, 1, view->fault || view->late || view->lcd_timeouts ?
                 col_red : col_amb);

@@ -248,7 +248,9 @@ public:
         /* State lives on the LEDs, never on the momentary buttons. */
         led(584, p.frozen != 0, kMint, "LOOP");
         led(626, p.overdub != 0, kFocus, "DUB");
-        led(668, p.wet_off == 0, kWet, "WET");
+        const bool wetOn = !p.wet_off && !p.bypass;
+        led(668, wetOn, kWet, wetOn && p.wet_mode != DR_WET_BASELINE &&
+            p.wet_frozen ? "HOLD" : "WET");
 
         const Color accents[] = {kWet, kShared, kLoop};
         const char* const columns[] = {"WET", "SHARED", "LOOP"};
@@ -343,7 +345,7 @@ public:
             label(r.x + r.w / 2, r.y + 30, i == 0 ? "▼  WET / YES" : "▲  CAPTURE / NO");
             fontSize(12.0f);
             fillColor(kDim);
-            label(r.x + r.w / 2, r.y + 51, i == 0 ? "Wet return on / off" : "Tap to hold · hold to overdub");
+            label(r.x + r.w / 2, r.y + 51, i == 0 ? "Tap to bypass · hold to freeze" : "Tap to hold · hold to overdub");
         }
 
         if (fState.confirm_ms) {
@@ -381,6 +383,7 @@ public:
             const Rect yes = {150, 330, 180, 56}, no = {390, 330, 180, 56};
             if (ev.press && yes.inside(x, y)) inject(1u << DC_LEFT, 60);
             else if (ev.press && no.inside(x, y)) inject(1u << DC_RIGHT, 60);
+            if (!ev.press) fHeld = 0;
             return true;
         }
 
@@ -407,7 +410,7 @@ public:
         for (int i = 0; i < wetCount; i++)
             if (kWetButtons[i].inside(x, y)) {
                 static const uint8_t shared[3] = {DR_WET_REVERB, DR_WET_DELAY, DR_WET_SLIP};
-                fState.params.wet_mode = p.shared_clock ? shared[i] : (uint8_t)i;
+                dc_set_wet_mode(&fState, p.shared_clock ? shared[i] : (uint8_t)i);
                 fState.panel_switch = 0;
                 pushParams(); repaint(); return true;
             }
@@ -428,6 +431,7 @@ public:
         if (kDipButtons[0].inside(x, y)) {
             fState.latch ^= 1u;
             fState.overdub_latched = fState.params.overdub = 0;
+            fState.params.wet_frozen = 0;
             pushParams(); repaint(); return true;
         }
         if (kDipButtons[1].inside(x, y)) {

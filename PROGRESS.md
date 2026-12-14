@@ -1,5 +1,24 @@
 # Progress
 
+## Wet Freeze
+
+- Reference manual pp. 10–11, 22–26 and 45: tap bypasses; hold freezes
+  momentarily or latches. Delay becomes a looping echo, Slip a repeating
+  slice playable with MODIFY, and Reverb a pattern or pad whose smear cannot
+  be undone. Freeze behavior targets the newer hardware revision.
+- Shared controls drive the firmware and browser; the desktop editor uses
+  the same gesture. Delay closes its input and holds unity feedback; Slip
+  pins the source window; Reverb recirculates a TIME-scaled span of its
+  Wet return and writes diffusion back into it. No new PCM buffer.
+- First-pass choices pending direct reference comparison: Wet bypass and
+  mode changes clear Freeze; held Slip and Reverb windows do not resize
+  under TIME; Delay keeps its existing TIME transitions. Wet remains mono.
+- Host tests cover periodicity, rejection of new input, Slip reverse
+  repitching and permanent Reverb smear. The browser verifies that a real
+  Wet hold sustains without stopping the micro-looper, then thaws on
+  release. Matched-level synthetic WAVs are in `artifacts/wet-freeze/`.
+  No reference A/B or device flash.
+
 ## Desktop plugins (VST3 / CLAP / LV2)
 
 - The Linux VST3 editor now loads and selects DPF's bundled NanoVG font;
@@ -124,8 +143,8 @@
   following the reference manual pp. 30–31. Stretch writes along one
   primary grain, rather than duplicating input across all overlapping reads.
 - DIP Switches → LATCH (p. 45) starts and stops overdub on successive holds
-  of Capture. Default is off. Wet freeze is not implemented, so LATCH does
-  not yet affect Wet. MISO/SPREAD and physical stereo testing are separate.
+  of Capture. Default is off. This release did not yet apply LATCH to Wet.
+  MISO/SPREAD and physical stereo testing are separate.
 - Host/browser tests exercise layering after a clock change, identical
   capture PCM with Wet on and off, and the browser hold gesture across a
   clock change. Sanitizers and the offline V17 granular build pass.

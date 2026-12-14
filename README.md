@@ -17,6 +17,8 @@ This pedal is a work in progress, there is still stuff to add, but basic functio
 2. Tap **Capture** to play back what you just played. Tap again to resume listening.
 3. Turn **PARA** to edit the highlighted control. Tap it to move forward; hold it to move back. Use **− / +** to turn PARA in the browser.
 
+Tap the left footswitch to toggle **Wet**. With Wet on, hold it for about half a second to freeze the effect: **Delay** repeats the echo, **Slip** repeats a slice you can pitch or reverse with MODIFY, and **Reverb** holds a pattern or pad. Turning up Reverb MODIFY smears the held sound; turning it back down won't undo that. Release to thaw, or enable **LATCH** and hold again to thaw hands-free.
+
 Try **Tape** for speed and direction changes, **Stretch** for slowing or repeating a slice, or **Env** for repeats triggered by your playing. On a held Tape or Stretch loop, hold **Capture** (about half a second) to overdub. Enable **LATCH** on the DIP Switches page to start and stop overdubbing with separate holds: one hold starts it, the next stops it, and it survives passing through Env. A hold released too early changes nothing — it never releases your loop. Only a quick tap does that.
 
 Once you start overdubbing a loop, tapping **Capture** to release it opens a full-screen warning. The loop keeps playing. Press the **left footswitch (YES)** to resume listening and replace it, or the **right footswitch (NO)** to keep it. No answer within three seconds keeps it too.
